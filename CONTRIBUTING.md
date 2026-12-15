@@ -42,12 +42,14 @@ src/
   core/           UI-free engine: config, project, browser, convertSite(), errors, Prompter interface
   capture/        crawl, in-page extractor, screenshots, media download
   sources/        platform adapters (WordPress REST, …)             ← extension point
-  ai/             AI client, cost tracking, provider registry        ← extension point
+  ai/             AI client, cost tracking, cache, provider registry, model routing  ← extension point
+  agents/         agent loader (project → custom → user → built-in overrides)
   sections/       section types: schema + AI description              ← extension point
   generate/       pipeline, prompts, rules engine, compose, build, report
   edit/           chat edits, versions, undo
   deploy/         deploy targets (GitHub Pages, Vercel, ZIP)          ← extension point
   index.ts        public programmatic API
+agents/           AI agent files: prompt + settings per agent      ← extension point
 template/         the Astro base template copied into every generated site
 test/unit/        Vitest tests        test/fake-llm.mjs   fake AI server
 ```
@@ -80,14 +82,17 @@ Everything above can also be registered at runtime through the library API:
 import { registerProvider, registerDeployTarget, registerSource, registerSection, convertSite } from "site-converter";
 ```
 
-### Prompts
-All AI instructions are in `src/generate/prompts.ts` and are shared by every provider. If you change them, run a before/after conversion on a few sites and include the match scores in your PR.
+### AI agents (prompts and model settings)
+Each agent is one file in `agents/` (`analyzer.md`, `page-designer.md`, `page-fixer.md`, `site-editor.md`): settings between `---` lines, then the prompt. Shared text lives in `agents/partials/` and is included with `{{> name}}`; `{{> sections}}` inserts the section catalog. The same prompt is used for every provider. If you change one, run a before/after conversion on a few sites and include the match scores and cost in your PR. Users customise agents without forking: `site-converter agents` (guide: [docs/AI-AGENTS.md](docs/AI-AGENTS.md)).
+
+### Working with coding agents
+[AGENTS.md](AGENTS.md) is the single instruction file for Claude Code, Codex, Cursor, Copilot and Gemini CLI. Edit only AGENTS.md, then run `npm run agents:sync` to regenerate `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` and `.cursor/rules/site-converter.mdc` (CI runs `npm run agents:check`). Claude Code also gets `.claude/settings.json` (safe commands pre-approved) and skills in `.claude/skills/`. The template has its own `AGENTS.md` set, for people editing their generated website with an agent.
 
 ## Pull requests
 
 - Branch from `main`; keep PRs focused.
 - Commit messages: [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
-- Before pushing: `npm run lint && npm run typecheck && npm test`.
+- Before pushing: `npm run lint && npm run typecheck && npm test` (and `npm run agents:sync` if you changed AGENTS.md).
 - Add or update tests for behaviour changes. UI-only changes: include a screenshot or terminal recording.
 - Update `CHANGELOG.md` under "Unreleased".
 
@@ -99,4 +104,4 @@ All AI instructions are in `src/generate/prompts.ts` and are shared by every pro
 
 ## Renaming the product
 
-The name lives in `src/brand.ts`. Run `npm run rename -- <new-slug> "<New Name>"`, then rename the GitHub repository.
+The name lives in `src/brand.ts`. Run `npm run rename -- <new-slug> "<New Name>"`: it updates every file that mentions the product (except CHANGELOG history) and regenerates the agent instruction files. Then rename the GitHub repository.

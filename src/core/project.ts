@@ -84,12 +84,22 @@ export class Project {
 }
 
 /** Location of the bundled base template (works from src/ with tsx and from dist/ after build). */
-export function templateDir(): string {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const c of [path.join(here, "..", "template"), path.join(here, "..", "..", "template")]) {
-    if (fs.existsSync(path.join(c, "package.json"))) return c;
+/**
+ * Find a folder shipped with the tool (template/, agents/) from wherever the code runs:
+ * dist/ (npm package, portable bundle) or src/ (development, tests).
+ */
+export function findPackageDir(name: string, marker: string): string {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 5; i++) {
+    const c = path.join(dir, name);
+    if (fs.existsSync(path.join(c, marker))) return c;
+    dir = path.dirname(dir);
   }
-  throw new Error("Base template not found. Reinstall the tool.");
+  throw new Error(`The tool's "${name}" folder is missing. Reinstall the tool.`);
+}
+
+export function templateDir(): string {
+  return findPackageDir("template", "package.json");
 }
 
 /** Copy the base template into a new project folder (never overwrites an existing project). */

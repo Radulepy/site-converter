@@ -125,3 +125,7 @@ export async function readSitemaps(origin: string, limit = 500): Promise<string[
   }
   return [...found];
 }
+
+/** Paths of legal pages a business site must keep (DE/AT Impressum, GDPR privacy policy, terms…). */
+export const LEGAL_PATH =
+  /(impressum|imprint|datenschutz|privacy|privacidad|confidentialitate|politica-de-confidentialitate|protectia-datelor|cookie|gdpr|rgpd|dsgvo|terms|termeni|conditii|agb|legal|mentions-legales|disclaimer|haftungsausschluss|widerruf)/i;

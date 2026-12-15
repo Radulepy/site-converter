@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { sanitizeSvg } from "../core/safety.js";
 import { fetchWithTimeout } from "./net.js";
 
 const EXT_BY_TYPE: Record<string, string> = {
@@ -42,7 +43,9 @@ export async function downloadAssets(urls: string[], publicDir: string, sub: "me
         if (!path.extname(base)) base += EXT_BY_TYPE[(r.headers.get("content-type") || "").split(";")[0]] || "";
         const hash = crypto.createHash("sha1").update(url).digest("hex").slice(0, 8);
         const name = `${hash}-${base}`;
-        fs.writeFileSync(path.join(dir, name), buf);
+        // SVGs can carry scripts: clean them before they become part of the new site
+        const data = /\.svg$/i.test(name) || (r.headers.get("content-type") || "").includes("svg") ? Buffer.from(sanitizeSvg(buf.toString("utf8"))) : buf;
+        fs.writeFileSync(path.join(dir, name), data);
         map[url] = `/${sub}/${name}`;
       } catch (e: any) {
         failed.push({ url, reason: String(e?.message || e) });

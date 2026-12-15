@@ -2,11 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND } from "../brand.js";
 import { downloadAssets } from "../capture/media.js";
+import { LEGAL_PATH } from "../capture/net.js";
 import type { Block, CapturedPage, CapturedSite } from "../capture/types.js";
 import type { Project } from "../core/project.js";
-import { cleanHtml, escapeHtml, makeRewriter, resolveRefs } from "./content.js";
+import { sanitizeCss } from "../core/safety.js";
+import { cleanHtml, escapeHtml, makeRewriter, type Rewriter, resolveRefs, sanitizeSpec } from "./content.js";
 import type { Analysis, PageSpec } from "./spec.js";
-import { primaryFamily, type Theme } from "./theme.js";
+import { ensureContrast, primaryFamily, type Theme } from "./theme.js";
 
 /** Collect every asset URL the new site needs. */
 function assetUrls(site: CapturedSite): string[] {
@@ -64,7 +66,12 @@ export async function downloadSiteAssets(site: CapturedSite, project: Project, o
 export function buildSiteJson(site: CapturedSite, theme: Theme, analysis: Analysis | null, siteUrl?: string) {
   const rw = makeRewriter(site);
   const nav = (analysis?.nav?.length ? analysis.nav : site.nav).map((n) => ({ label: n.label, href: rw.link(n.href) }));
-  const footerLinks = (analysis?.footer?.links ?? []).map((l) => ({ label: l.label, href: rw.link(l.href) }));
+  const footerLinks = withLegalLinks(
+    (analysis?.footer?.links ?? []).map((l) => ({ label: l.label, href: rw.link(l.href) })),
+    nav,
+    site,
+    rw,
+  );
   return {
     name: analysis?.siteName || site.name,
     url: siteUrl || site.origin,
@@ -81,8 +88,15 @@ export function buildSiteJson(site: CapturedSite, theme: Theme, analysis: Analys
       email: analysis?.business?.email || "",
       address: analysis?.business?.address || "",
     },
-    theme,
+    // readable text (WCAG AA): only text colours are adjusted, brand colours stay
+    theme: { ...theme, colors: readable(theme.colors), customCss: sanitizeCss(theme.customCss) },
     forms: { endpoint: "", provider: "" },
+    // cookieless analytics found on the original site are kept; Google Analytics & co. are not (consent needed)
+    analytics: site.analytics ? { ...site.analytics } : { provider: "", id: "" },
+    // maps and videos load only after a click (GDPR); false = load immediately
+    privacy: { consentEmbeds: true },
+    // override any interface text, e.g. { "send": "Absenden" } (see src/lib/i18n.ts)
+    strings: {},
     credit: true,
     generator: { name: BRAND.name, url: BRAND.repoUrl, author: BRAND.author, authorUrl: BRAND.authorUrl },
     source: { url: site.url, platform: site.platform.name, convertedAt: new Date().toISOString() },
@@ -93,7 +107,7 @@ export function buildSiteJson(site: CapturedSite, theme: Theme, analysis: Analys
 export function pageJsonFromSpec(site: CapturedSite, page: CapturedPage, spec: PageSpec, problems: string[]) {
   const rw = makeRewriter(site);
   const blocks = new Map<string, Block>((page.extract?.blocks || []).map((b) => [b.id, b]));
-  const resolved = resolveRefs(spec, blocks, rw, problems);
+  const resolved = sanitizeSpec(resolveRefs(spec, blocks, rw, problems), rw);
   for (const s of resolved.sections as any[]) {
     if (s.type === "contact") {
       const f = s.form as Block | undefined;
@@ -104,7 +118,7 @@ export function pageJsonFromSpec(site: CapturedSite, page: CapturedPage, spec: P
       delete s.form;
     }
   }
-  return baseJson(site, page, rw, { sections: resolved.sections, pageCss: scopeCss(resolved.pageCss, page.id) });
+  return baseJson(site, page, rw, { sections: resolved.sections, pageCss: scopeCss(sanitizeCss(resolved.pageCss), page.id) });
 }
 
 /** Pages without a visual spec: articles and simple pages use the cleaned WordPress HTML. */
@@ -167,6 +181,62 @@ export function scopeCss(css: string | undefined, pageId: string): string | unde
         })
         .join(",")}{`,
   );
+}
+
+function readable<T extends object>(colors: T): T {
+  const c = { ...colors } as Record<string, string>;
+  ensureContrast(c);
+  return c as T;
+}
+
+const slashed = (p: string) => (p.endsWith("/") || /\.[a-z0-9]+$/i.test(p) ? p : `${p}/`);
+
+/**
+ * Legal pages (Impressum, privacy policy, terms) that the original footer linked to must stay reachable:
+ * a model that "cleans up" the footer may drop them, which is a legal problem in the EU.
+ */
+function withLegalLinks(links: { label: string; href: string }[], nav: { href: string }[], site: CapturedSite, rw: Rewriter) {
+  const have = new Set([...links, ...nav].map((l) => slashed(l.href.split("#")[0])));
+  const exists = new Set(site.pages.map((p) => slashed(p.path)));
+  const out = [...links];
+  for (const l of site.footer.links) {
+    const href = slashed(rw.link(l.href).split("#")[0]);
+    if (!href.startsWith("/") || !LEGAL_PATH.test(href) || !exists.has(href) || have.has(href)) continue;
+    out.push({ label: l.label, href });
+    have.add(href);
+  }
+  return out;
+}
+
+/**
+ * Redirects from old URLs to the new ones, for hosts that support them (Netlify/Cloudflare `_redirects`, Vercel `vercel.json`):
+ * old WordPress image URLs (indexed by Google Images, linked from other sites) and the RSS feed.
+ */
+export function writeRedirects(project: Project, site: CapturedSite): number {
+  const host = new URL(site.origin).host.replace(/^www\./, "");
+  const rules = new Map<string, string>();
+  for (const [orig, local] of Object.entries(site.media)) {
+    try {
+      const u = new URL(orig);
+      if (u.host.replace(/^www\./, "") !== host || !local.startsWith("/")) continue;
+      const from = decodeURI(u.pathname);
+      if (from !== local && !/\s/.test(from)) rules.set(from, local);
+    } catch {
+      /* skip */
+    }
+  }
+  if (site.platform.wpRest || /wordpress/i.test(site.platform.name)) {
+    rules.set("/feed/", "/rss.xml");
+    rules.set("/feed", "/rss.xml");
+  }
+  const list = [...rules].slice(0, 1000);
+  fs.mkdirSync(project.publicDir, { recursive: true });
+  fs.writeFileSync(path.join(project.publicDir, "_redirects"), list.map(([a, b]) => `${a} ${b} 301`).join("\n") + (list.length ? "\n" : ""));
+  fs.writeFileSync(
+    path.join(project.publicDir, "vercel.json"),
+    `${JSON.stringify({ redirects: list.map(([source, destination]) => ({ source, destination, permanent: true })) }, null, 2)}\n`,
+  );
+  return list.length;
 }
 
 export function writeProjectData(project: Project, siteJson: unknown, pages: any[]) {

@@ -4,7 +4,7 @@ import { execSync } from "node:child_process";
  * Build a portable, double-clickable bundle for the current (or given) platform:
  *   release/site-converter-<os>-<arch>/
  *     node/            portable Node.js runtime (includes npm, needed to build sites)
- *     app/             dist/, template/, production node_modules
+ *     app/             dist/, template/, agents/, production node_modules
  *     Site Converter.cmd | Site Converter.command | site-converter   launchers
  * Then zips it (Windows) or tars it (macOS/Linux).
  *
@@ -40,7 +40,7 @@ fs.mkdirSync(path.join(out, "app"), { recursive: true });
 
 // 1) app files + production dependencies
 if (!fs.existsSync(path.join(root, "dist", "cli.js"))) sh("npm run build");
-for (const f of ["dist", "template", "package.json", "package-lock.json", "README.md", "LICENSE"]) {
+for (const f of ["dist", "template", "agents", "package.json", "package-lock.json", "README.md", "LICENSE"]) {
   const src = path.join(root, f);
   if (fs.existsSync(src))
     fs.cpSync(src, path.join(out, "app", f), { recursive: true, filter: (p) => !/node_modules|[\\/]\.astro|[\\/]dist[\\/].*\.map$/.test(p.slice(src.length)) });

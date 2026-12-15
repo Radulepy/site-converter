@@ -1,12 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
+import { loadAgent } from "../agents/index.js";
 import type { AIClient, AIImage } from "../ai/client.js";
 import type { Config } from "../core/config.js";
 import { git, hasGit } from "../core/exec.js";
 import type { Project } from "../core/project.js";
+import { sanitizeCss } from "../core/safety.js";
 import { scopeCss } from "../generate/compose.js";
-import { systemEdit } from "../generate/prompts.js";
+import { cleanHtml, makeRewriter, sanitizeSpec } from "../generate/content.js";
 import { EditSchema, type EditSpec } from "../generate/spec.js";
+import { ensureContrast } from "../generate/theme.js";
 
 /** Save a version of the site's data (git commit). Works without git too (copies to .site-converter/versions). */
 export async function saveVersion(project: Project, message: string): Promise<void> {
@@ -62,6 +65,14 @@ export async function undoLast(project: Project): Promise<string | null> {
   return versions[0].message;
 }
 
+function originOf(url: string | undefined): string {
+  try {
+    return new URL(url || "https://example.com").origin;
+  } catch {
+    return "https://example.com";
+  }
+}
+
 function pickPages(project: Project, instruction: string, focusPath?: string): any[] {
   const pages = project.pages();
   const text = instruction.toLowerCase();
@@ -98,10 +109,9 @@ export async function applyEdit(opts: {
     images.push({ data: fs.readFileSync(opts.screenshot), mediaType: "image/jpeg", width: 1366, height: 1100, label: "Current page (top)" });
   const edit = await ai.json<EditSpec>({
     task: "edit",
-    system: systemEdit(),
+    agent: loadAgent("site-editor", { projectDir: project.dir }),
     schema: EditSchema,
     logDir: path.join(project.work, "ai-log"),
-    maxOutputTokens: 10000,
     images,
     text: [
       `Owner's request: """${opts.instruction}"""`,
@@ -111,14 +121,25 @@ export async function applyEdit(opts: {
     ].join("\n\n"),
   });
   if (!edit) return { summary: "No change.", changed: [] };
+  // AI output is untrusted: sanitize HTML, links, media and CSS before writing
+  const rw = makeRewriter({ origin: originOf(site.url), media: {} });
+  let contrastNote = "";
   const changed: string[] = [];
   if (edit.site) {
     const s = edit.site;
     if (s.theme) {
       site.theme = { ...site.theme, ...s.theme, colors: { ...site.theme.colors, ...(s.theme.colors || {}) } };
+      site.theme.customCss = sanitizeCss(site.theme.customCss);
+      const adjusted = ensureContrast(site.theme.colors);
+      if (adjusted.length) contrastNote = ` (${adjusted.join(", ")} adjusted so text stays readable)`;
     }
-    for (const k of ["name", "description", "nav"] as const) if (s[k] !== undefined) site[k] = s[k];
-    if (s.footer) site.footer = { ...site.footer, ...s.footer };
+    for (const k of ["name", "description"] as const) if (s[k] !== undefined) site[k] = s[k];
+    if (s.nav) site.nav = s.nav.map((n) => ({ label: n.label, href: rw.link(n.href) }));
+    if (s.footer) {
+      site.footer = { ...site.footer, ...s.footer };
+      if (s.footer.text !== undefined) site.footer.text = cleanHtml(s.footer.text, rw);
+      if (s.footer.links) site.footer.links = s.footer.links.map((l) => ({ label: l.label, href: rw.link(l.href) }));
+    }
     if (s.business) site.business = { ...site.business, ...s.business };
     project.writeJson(project.siteJsonPath, site);
     changed.push("site.json");
@@ -127,11 +148,13 @@ export async function applyEdit(opts: {
     const file = project.pageFile(pe.id);
     if (!fs.existsSync(file)) continue;
     const page = project.readJson(file);
-    for (const k of ["title", "description", "sections", "html"] as const) if (pe[k] !== undefined) (page as any)[k] = pe[k];
-    if (pe.pageCss !== undefined) page.pageCss = scopeCss(pe.pageCss, pe.id);
+    for (const k of ["title", "description"] as const) if (pe[k] !== undefined) page[k] = pe[k];
+    if (pe.sections !== undefined) page.sections = sanitizeSpec(pe.sections, rw);
+    if (pe.html !== undefined) page.html = cleanHtml(pe.html, rw);
+    if (pe.pageCss !== undefined) page.pageCss = scopeCss(sanitizeCss(pe.pageCss), pe.id);
     project.writeJson(file, page);
     changed.push(`pages/${pe.id}.json`);
   }
   if (changed.length) await saveVersion(project, `Edit: ${edit.summary}`.slice(0, 200));
-  return { summary: edit.summary, changed };
+  return { summary: edit.summary + contrastNote, changed };
 }

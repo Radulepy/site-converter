@@ -3,6 +3,7 @@ import Seo from "../components/Seo.astro";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import { site, type PageData } from "../lib/data";
+import { embedStrings, t as tr } from "../lib/i18n";
 import "../styles/global.css";
 import "../styles/wp-blocks.css";
 interface Props { page: PageData }
@@ -12,6 +13,9 @@ const c = t.colors;
 const vars = `:root{--c-bg:${c.bg};--c-surface:${c.surface};--c-text:${c.text};--c-muted:${c.muted};--c-primary:${c.primary};--c-primary-text:${c.primaryText};--c-accent:${c.accent};--c-border:${c.border};--c-header-bg:${c.headerBg};--c-header-text:${c.headerText};--c-footer-bg:${c.footerBg};--c-footer-text:${c.footerText};--f-body:${t.fonts.body};--f-heading:${t.fonts.heading};--radius:${t.radius};--btn-radius:${t.buttonRadius};--max-w:${t.maxWidth};--base-size:${t.baseSize};--h-weight:${t.headingWeight};}`;
 const faces = (t.fonts.faces || []).map((f: any) => `@font-face{font-family:${JSON.stringify(f.family)};src:url(${JSON.stringify(f.src)}) format(${JSON.stringify(f.format || "woff2")});font-weight:${f.weight || "400"};font-style:${f.style || "normal"};font-display:swap;}`).join("");
 const credit = site.credit !== false;
+// cookieless analytics only (no consent banner needed): site.json → analytics: { provider: "plausible" | "umami" | "cloudflare", id }
+const an: any = (site as any).analytics || {};
+const consentEmbeds = (site as any).privacy?.consentEmbeds !== false;
 ---
 <!doctype html>
 <html lang={site.lang || "en"}>
@@ -23,13 +27,39 @@ const credit = site.credit !== false;
     <Seo page={page} />
     {site.favicon && <link rel="icon" href={site.favicon} />}
     <style is:inline set:html={faces + vars + (t.customCss || "") + (page.pageCss || "")}></style>
+    {an.provider === "plausible" && an.id && <script is:inline defer data-domain={an.id} src={an.src || "https://plausible.io/js/script.js"}></script>}
+    {an.provider === "umami" && an.id && <script is:inline defer data-website-id={an.id} src={an.src || "https://cloud.umami.is/script.js"}></script>}
+    {an.provider === "cloudflare" && an.id && <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: an.id })}></script>}
   </head>
   <body class={`kind-${page.kind} page-${page.id}`}>
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main">{tr("skip")}</a>
     <Header />
     <main id="main">
       <slot />
     </main>
     <Footer />
+    <script is:inline define:vars={{ S: embedStrings(), consent: consentEmbeds }}>
+      // click-to-load embeds (maps, videos): see components/parts/Embed.astro
+      const hostOf = (src) => { try { const h = new URL(src).hostname.replace(/^www\./, ""); return /youtube/.test(h) ? "YouTube (Google)" : /google\./.test(h) ? "Google" : /vimeo/.test(h) ? "Vimeo" : h; } catch { return ""; } };
+      const load = (box) => {
+        const f = document.createElement("iframe");
+        f.src = box.dataset.src; f.title = box.dataset.title || ""; f.loading = "lazy"; f.allowFullscreen = true;
+        f.setAttribute("allow", "fullscreen; picture-in-picture; encrypted-media");
+        f.referrerPolicy = "no-referrer-when-downgrade";
+        box.replaceChildren(f); box.classList.add("loaded");
+      };
+      document.querySelectorAll(".sc-embed[data-src]").forEach((box) => {
+        if (!consent) return load(box);
+        if (box.querySelector(".sc-embed-btn")) return;
+        const kind = box.dataset.kind || "embed";
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "sc-embed-btn";
+        b.textContent = kind === "map" ? S.loadMap : kind === "video" ? S.loadVideo : S.loadEmbed;
+        const n = document.createElement("p");
+        n.className = "sc-embed-note"; n.textContent = S.embedNote.replace("{host}", hostOf(box.dataset.src));
+        box.append(b, n);
+      });
+      document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".sc-embed-btn"); if (b) load(b.closest(".sc-embed")); });
+    </script>
   </body>
 </html>

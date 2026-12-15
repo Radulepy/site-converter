@@ -70,6 +70,15 @@ export async function hasGit(): Promise<boolean> {
   return r.code === 0;
 }
 
-export function git(args: string[], cwd: string) {
-  return run("git", args, { cwd, env: { GIT_TERMINAL_PROMPT: "0" } });
+export function git(args: string[], cwd: string, env: NodeJS.ProcessEnv = {}) {
+  return run("git", args, { cwd, env: { GIT_TERMINAL_PROMPT: "0", ...env } });
+}
+
+/**
+ * Environment that authenticates git over HTTPS with a token WITHOUT putting it in the command line
+ * (visible in process lists) or in .git/config.
+ */
+export function gitTokenEnv(token: string, host = "github.com"): NodeJS.ProcessEnv {
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `http.https://${host}/.extraheader`, GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}` };
 }

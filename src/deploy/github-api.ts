@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { git, run } from "../core/exec.js";
+import { git, gitTokenEnv, run } from "../core/exec.js";
 import type { Project } from "../core/project.js";
 
 const API = "https://api.github.com";
@@ -118,9 +118,9 @@ export async function deployGithub(opts: {
   if (!fs.existsSync(path.join(project.dir, ".git"))) await git(["init", "-q", "-b", "main"], project.dir);
   await git(["add", "-A"], project.dir);
   await git(["commit", "-q", "-m", "Deploy to GitHub Pages", "--allow-empty"], project.dir);
-  const remote = `https://x-access-token:${token}@github.com/${owner}/${opts.repo}.git`;
-  const push = await git(["push", "-q", "--force", remote, "HEAD:main"], project.dir);
-  if (push.code !== 0) throw new Error(`git push failed: ${push.output.replace(token, "***").slice(-400)}`);
+  const remote = `https://github.com/${owner}/${opts.repo}.git`;
+  const push = await git(["push", "-q", "--force", remote, "HEAD:main"], project.dir, gitTokenEnv(token));
+  if (push.code !== 0) throw new Error(`git push failed: ${push.output.split(token).join("***").slice(-400)}`);
 
   // repo variable used by the workflow
   const v = await gh(token, "POST", `/repos/${owner}/${opts.repo}/actions/variables`, { name: "BASE_PATH", value: basePath });

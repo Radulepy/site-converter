@@ -1,12 +1,14 @@
 ---
 import Wrap from "../parts/Wrap.astro";
 import Head from "../parts/Head.astro";
+import Embed from "../parts/Embed.astro";
 import { site } from "../../lib/data";
+import { t } from "../../lib/i18n";
 const { s } = Astro.props;
 const fields = s.fields?.length ? s.fields : [
-  { name: "name", label: "Name", type: "text", required: true },
-  { name: "email", label: "Email", type: "email", required: true },
-  { name: "message", label: "Message", type: "textarea", required: true },
+  { name: "name", label: t("name"), type: "text", required: true },
+  { name: "email", label: t("email"), type: "email", required: true },
+  { name: "message", label: t("message"), type: "textarea", required: true },
 ];
 // Forms are UI-only until an endpoint is configured in src/data/site.json → forms.endpoint
 const endpoint = site.forms?.endpoint || "";
@@ -30,22 +32,22 @@ const formId = `form-${Math.random().toString(36).slice(2, 8)}`;
           <label>{f.label}<input type={f.type || "text"} name={f.name} required={f.required} placeholder={f.placeholder} autocomplete={f.type === "email" ? "email" : f.name === "name" ? "name" : f.type === "tel" ? "tel" : undefined} /></label>
         ))}
         <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true" />
-        <div><button class="btn" type="submit">{s.submitLabel || "Send"}</button></div>
+        <div><button class="btn" type="submit">{s.submitLabel || t("send")}</button></div>
         <p class="form-note" role="status"></p>
       </form>
     </div>
     {hasDetails && (
       <aside class="contact-details">
-        {d.phone && <p><strong>{d.phoneLabel || "Phone"}:</strong> <a href={`tel:${String(d.phone).replace(/\s+/g, "")}`}>{d.phone}</a></p>}
-        {d.email && <p><strong>Email:</strong> <a href={`mailto:${d.email}`}>{d.email}</a></p>}
+        {d.phone && <p><strong>{d.phoneLabel || t("phone")}:</strong> <a href={`tel:${String(d.phone).replace(/\s+/g, "")}`}>{d.phone}</a></p>}
+        {d.email && <p><strong>{t("email")}:</strong> <a href={`mailto:${d.email}`}>{d.email}</a></p>}
         {d.address && <p set:html={d.address} />}
         {d.hours && <p set:html={d.hours} />}
-        {s.mapEmbed && <div class="map-embed"><iframe src={s.mapEmbed} loading="lazy" title="Map" referrerpolicy="no-referrer-when-downgrade"></iframe></div>}
+        {s.mapEmbed && <div class="map-embed"><Embed src={s.mapEmbed} title={t("map")} kind="map" height={320} /></div>}
       </aside>
     )}
   </div>
 </Wrap>
-<script is:inline define:vars={{ formId, notConnected: s.notConnectedMessage || "This form is not connected yet. Please contact us by phone or email." }}>
+<script is:inline define:vars={{ formId, notConnected: s.notConnectedMessage || t("formNotConnected") }}>
   const f = document.getElementById(formId);
   if (f && f.dataset.connected !== "true") {
     f.addEventListener("submit", (e) => {

@@ -1,5 +1,6 @@
 import * as p from "@clack/prompts";
-import { modelFor, priceFor, providerInfo, resolveApiKey } from "../../ai/registry.js";
+import { listAgents } from "../../agents/index.js";
+import { modelFor, priceFor, providerInfo, resolveApiKey, routeFor } from "../../ai/registry.js";
 import { browserPath, installChromiumInBackground } from "../../core/browser.js";
 import { configPath, hasConfig, loadConfig, maskKey } from "../../core/config.js";
 import { hasGit, npm } from "../../core/exec.js";
@@ -37,6 +38,19 @@ export async function doctorCommand(opts: { fix?: boolean } = {}): Promise<boole
       price ? `$${price.input}/$${price.output} per M tokens · cap $${cfg.costCapUsd}/site` : "unknown for this model (costs shown as tokens only)",
     ]);
     rows.push(["Config", true, configPath()]);
+    // agents: customised files, routing problems, invalid settings
+    try {
+      const agents = listAgents();
+      const custom = agents.filter((a) => a.source.scope !== "builtin");
+      const issues = agents.flatMap((a) => [...a.warnings, ...routeFor(cfg, a).warnings].map((w) => `${a.id}: ${w}`));
+      rows.push([
+        "AI agents",
+        issues.length ? "warn" : true,
+        `${agents.length} agents${custom.length ? `, customised: ${custom.map((a) => a.id).join(", ")}` : ", all built-in"}${issues.length ? ` · ${issues.join(" · ")}` : ""}`,
+      ]);
+    } catch (e) {
+      rows.push(["AI agents", false, (e as Error).message]);
+    }
   }
   const lines = rows.map(([name, ok, msg]) => `${ok === true ? c.ok("✓") : ok === "warn" ? c.warn("!") : c.err("✗")} ${name.padEnd(12)} ${c.dim(msg)}`);
   p.note(lines.join("\n"), "Doctor");

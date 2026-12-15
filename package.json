@@ -9,6 +9,7 @@
   "files": [
     "dist",
     "template",
+    "agents",
     "README.md",
     "LICENSE"
   ],
@@ -26,6 +27,8 @@
     "test:e2e": "node scripts/e2e.mjs",
     "bundle": "node scripts/bundle.mjs",
     "rename": "node scripts/rename.mjs",
+    "agents:sync": "node scripts/sync-agent-files.mjs",
+    "agents:check": "node scripts/sync-agent-files.mjs --check",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "keywords": [

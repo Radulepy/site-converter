@@ -89,3 +89,46 @@ export function themeFromTokens(t?: DesignTokens) {
   };
 }
 export type Theme = ReturnType<typeof themeFromTokens>;
+
+/** WCAG contrast ratio between two colours (1–21). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Move `fg` toward black or white (whichever contrasts with `bg`) until the ratio is reached. */
+export function withContrast(fg: string, bg: string, min = 4.5): string {
+  if (!/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(fg) || !/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(bg)) return fg;
+  if (contrastRatio(fg, bg) >= min) return fg;
+  const target = luminance(bg) > 0.18 ? "#000000" : "#ffffff";
+  for (let t = 0.05; t <= 1.0001; t += 0.05) {
+    const c = mix(fg, target, t);
+    if (contrastRatio(c, bg) >= min) return c;
+  }
+  return target;
+}
+
+/**
+ * Readable text everywhere (WCAG AA, which Lighthouse checks): body text, secondary text, button text,
+ * header and footer text. Brand colours (backgrounds, primary) never change; only text colours are adjusted.
+ * Returns the names of the colours that were changed.
+ */
+export function ensureContrast(colors: Record<string, string>): string[] {
+  const changed: string[] = [];
+  const pairs: [fg: string, bg: string][] = [
+    ["text", "bg"],
+    ["muted", "bg"],
+    ["primaryText", "primary"],
+    ["headerText", "headerBg"],
+    ["footerText", "footerBg"],
+  ];
+  for (const [fg, bg] of pairs) {
+    if (!colors[fg] || !colors[bg]) continue;
+    const fixed = withContrast(colors[fg], colors[bg]);
+    if (fixed !== colors[fg]) {
+      colors[fg] = fixed;
+      changed.push(fg);
+    }
+  }
+  return changed;
+}

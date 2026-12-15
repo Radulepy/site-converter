@@ -8,14 +8,14 @@ Site Converter is a Node.js CLI (TypeScript) that turns an existing website into
 |---|---|---|---|
 | 1. Settings | `src/cli/commands/setup.ts`, `src/core/config.ts` (zod-validated) | – | Provider, model, key (config file `0600` or env vars), cost cap |
 | 2. Capture | `src/capture/*`, `src/sources/*` | – | Platform adapters (WordPress REST), sitemaps + links (`net.ts`), Playwright pages (`index.ts`), in-page extractor (`extract.ts`) |
-| 3. Assets | `src/capture/media.ts`, `src/generate/compose.ts` | – | Images → `public/media`, used fonts → `public/fonts` |
-| 4. Analysis | `src/generate/pipeline.ts` | ✓ (1 call) | Brand name, business info, clean nav/footer, theme colours |
-| 5. Page design | `pipeline.ts` + `prompts.ts` + `spec.ts` | ✓ (1 call per key page) | Screenshots + content blocks → section spec with `{{blockId}}` references |
+| 3. Assets | `src/capture/media.ts`, `src/generate/compose.ts`, `optimize.ts` | – | Images → `public/media` (resized, recompressed, EXIF/GPS stripped), used fonts → `public/fonts`, redirects for old URLs |
+| 4. Analysis | `src/generate/pipeline.ts` + `agents/analyzer.md` | ✓ (1 call) | Brand name, business info, clean nav/footer, theme colours (text contrast fixed to WCAG AA) |
+| 5. Page design | `pipeline.ts` + `agents/page-designer.md` + `spec.ts` | ✓ (1 call per key page) | Screenshots + content blocks → section spec with `{{blockId}}` references |
 | 6. Content fill | `compose.ts`, `content.ts` | – | References resolved to exact text/images; WordPress HTML cleaned for posts/pages |
 | 7. Build | `src/generate/build.ts` | – | `npm install` (background) + `astro build` |
-| 8. Compare & fix | `pipeline.ts`, `src/core/image.ts` | ✓ (capped rounds) | Screenshot new pages, similarity score, AI fix rounds, best version kept |
-| 9. Report | `src/generate/report.ts` | – | `report.html` with scores, warnings, side-by-side screenshots |
-| 10. Review & edit | `src/cli/commands/review.ts`, `src/edit/edit.ts` | ✓ (per edit) | Live-reload preview, chat edits, git-based versions + undo |
+| 8. Compare & fix | `pipeline.ts`, `src/core/image.ts`, `agents/page-fixer.md` | ✓ (capped rounds) | Screenshot new pages, similarity score, page weight, AI fix rounds, best version kept |
+| 9. Audit & report | `src/generate/audit.ts`, `report.ts` | – | SEO checks and broken links on `dist/`; `report.html` with scores, speed & privacy, warnings, side-by-side screenshots |
+| 10. Review & edit | `src/cli/commands/review.ts`, `src/edit/edit.ts`, `agents/site-editor.md` | ✓ (per edit) | Live-reload preview, chat edits, git-based versions + undo |
 | 11. Deploy | `src/deploy/targets/*` | – | GitHub Pages (repo + Actions + Pages API), Vercel (file upload API), ZIP |
 
 ## Layers
@@ -41,6 +41,7 @@ Engine modules never import `cli/`. Interactive needs (tokens, repo names) go th
 
 | Extension | Interface | Built-ins | Register |
 |---|---|---|---|
+| AI agent (prompt + model) | Markdown file with front-matter (`src/agents/index.ts`) | analyzer, page-designer, page-fixer, site-editor | `agents/<id>.md`, or overrides: project, `$SITE_CONVERTER_AGENTS_DIR`, user folder |
 | AI provider | `ProviderDefinition` (`src/ai/types.ts`) | anthropic, openai, google, xai, local, mock | `src/ai/providers/index.ts` or `registerProvider()` |
 | Platform source | `SourceAdapter` (`src/sources/types.ts`) | wordpress | `src/sources/index.ts` or `registerSource()` |
 | Section type | `defineSection()` (`src/sections/define.ts`) + `template/src/components/sections/<Type>.astro` | 15 types | `src/sections/builtin.ts` or `registerSection()` |
@@ -49,11 +50,13 @@ Engine modules never import `cli/`. Interactive needs (tokens, repo names) go th
 ## Key decisions
 
 - **AI designs layouts, never content.** The model picks from ~15 section types and references captured blocks (`{{p0.b3}}`). Code inserts the exact text and images. This keeps output faithful, cheap, and verifiable ("content kept %").
-- **One shared system prompt for all providers** (`src/generate/prompts.ts`); only the model adapter differs (`src/ai/providers.ts`, Vercel AI SDK).
+- **Prompts are files, shared by all providers** (`agents/*.md`); only the model adapter differs (`src/ai/providers/`, Vercel AI SDK). Each agent can be routed to its own provider and model; the estimate prices each agent separately.
+- **Untrusted input everywhere:** captured content and AI answers pass through `src/core/safety.ts` and `cleanHtml`/`sanitizeSpec` before they reach a site; every prompt ends with a prompt-injection guard.
+- **Privacy by default in generated sites:** click-to-load embeds, no third-party fonts, trackers reported but not copied, cookieless analytics kept.
 - **Mock provider ("No AI")** uses `src/generate/rules.ts`, which is also the fallback whenever an AI answer can't be used.
 - **Posts and standard WordPress pages** use their own HTML (cleaned) with a WordPress-blocks compatibility stylesheet. Only key/unique pages get screenshot-guided AI design.
 - **Robustness:** every network body is fully read (avoids an undici crash on malformed servers); private/401 items are skipped and reported; a failed page never stops the run.
-- **Cost control:** estimate before running, hard cap per site (`CostCapError`), ledger in `.site-converter/cost.json`.
+- **Cost control:** estimate before running, hard cap per site (`CostCapError`), ledger in `.site-converter/cost.json`, answer cache in `.site-converter/ai-cache/`, `--resume` from the saved capture.
 - **Single brand constant:** `src/brand.ts` (+ `scripts/rename.mjs`).
 
 ## Generated project

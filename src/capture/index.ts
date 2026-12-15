@@ -5,7 +5,12 @@ import { launchBrowser } from "../core/browser.js";
 import { downscalePng } from "../core/image.js";
 import { readFromSources, type SourceItem } from "../sources/index.js";
 import { extractPage } from "./extract.js";
-import { isCrawlable, normalizeUrl, pageId, readSitemaps, urlPath } from "./net.js";
+import { resolveLanguage } from "./lang.js";
+import { isCrawlable, LEGAL_PATH, normalizeUrl, pageId, readSitemaps, urlPath } from "./net.js";
+import { detectTrackers, trackWeight } from "./weight.js";
+
+export { LEGAL_PATH };
+
 import type { CapturedPage, CapturedSite, PageExtract, Shot } from "./types.js";
 
 export interface CaptureOptions {
@@ -96,6 +101,24 @@ function layoutKeyFor(p: CapturedPage): string {
   return `page:${tpl || "default"}:${p.kind}`;
 }
 
+/** Runs in the page: cookieless analytics that can be kept as they are (no consent banner needed). */
+function findCookielessAnalytics() {
+  const p = document.querySelector<HTMLScriptElement>('script[data-domain][src*="plausible"]');
+  if (p?.dataset.domain) return { provider: "plausible", id: p.dataset.domain, src: p.src };
+  const u = document.querySelector<HTMLScriptElement>("script[data-website-id]");
+  if (u?.dataset.websiteId) return { provider: "umami", id: u.dataset.websiteId, src: u.src };
+  const c = document.querySelector<HTMLScriptElement>("script[data-cf-beacon]");
+  if (c) {
+    try {
+      const token = JSON.parse(c.dataset.cfBeacon || "{}").token;
+      if (token) return { provider: "cloudflare", id: token };
+    } catch {
+      /* not JSON */
+    }
+  }
+  return undefined;
+}
+
 export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
   const log = opts.onStatus || (() => {});
   const start = normalizeUrl(opts.url);
@@ -160,6 +183,7 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
       const id = pageId(p);
       const pageIdx = index++;
       const page = await desktop.newPage();
+      const weight = trackWeight(page, new URL(origin).hostname);
       try {
         const resp = await page.goto(u, { waitUntil: "load", timeout: 45_000 });
         if (!resp || resp.status() >= 400) {
@@ -173,7 +197,10 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
         }
         await preparePage(page);
         const ex = (await page.evaluate(inBrowser(extractPage, pageIdx))) as unknown as PageExtract;
+        if (pageIdx === 0) site.analytics = (await page.evaluate(inBrowser(findCookielessAnalytics)).catch(() => undefined)) as any;
         const dShot = await takeShots(page, shotsDir, `${id}.desktop`, DESKTOP, 1100, 5);
+        const w8 = await weight.stop();
+        if (pageIdx === 0) site.trackers = detectTrackers(w8.urls);
         const mp = await mobile.newPage();
         let mShot: Shot | undefined;
         try {
@@ -203,6 +230,7 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
           contentHtml: w?.contentHtml,
           extract: ex,
           shots: { desktop: dShot, mobile: mShot },
+          weight: { bytes: w8.bytes, requests: w8.requests, thirdParties: w8.thirdParties },
         };
         cp.kind = classifyKind(p, ex, w, wp.pageForPosts);
         cp.layoutKey = layoutKeyFor(cp);
@@ -247,8 +275,12 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
     sitemapUrls.forEach(add);
     for (const it of wp.items.filter((i) => i.type === "post")) add(it.link);
     hx.blocks.filter((b) => b.href).forEach((b) => add(b.href));
+    hx.footer.links.forEach((l) => add(l.href));
 
-    const rest = ordered.filter((u) => urlPath(u) !== "/").slice(0, Math.max(0, opts.maxPages - 1));
+    // legal pages (Impressum, privacy policy, terms…) must survive the page limit
+    const others = ordered.filter((u) => urlPath(u) !== "/");
+    const legal = others.filter((u) => LEGAL_PATH.test(urlPath(u)));
+    const rest = [...legal, ...others.filter((u) => !legal.includes(u))].slice(0, Math.max(0, opts.maxPages - 1));
     const total = rest.length + 1;
     let done = 1;
     const queue = [...rest];
@@ -294,6 +326,18 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
     });
     capturedPaths.add(p);
   }
+
+  // the declared <html lang> is often the WordPress default ("en-US" on a Romanian site): check the content
+  const sample = site.pages
+    .slice(0, 12)
+    .flatMap((p) => [
+      ...(p.extract?.blocks ?? []).filter((b) => b.tag === "text" || b.tag === "heading").map((b) => b.text || ""),
+      (p.contentHtml || "").replace(/<[^>]*>/g, " "),
+    ])
+    .join(" ");
+  const language = resolveLanguage(site.lang, sample);
+  if (language.note) site.warnings.push(language.note);
+  site.lang = language.lang;
 
   // stable order: home, pages, contact, archive, posts by date
   const rank = { home: 0, page: 1, contact: 2, archive: 3, post: 4 } as const;

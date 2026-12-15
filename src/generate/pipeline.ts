@@ -1,15 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
-import { type AIClient, type AIImage, CostCapError, estimateImageTokens } from "../ai/client.js";
+import { type Agent, type AgentSet, loadAgents } from "../agents/index.js";
+import { type AIClient, type AIImage, CostCapError, estimateImageTokens, estimateTextTokens } from "../ai/client.js";
 import { DESKTOP, inBrowser, MOBILE, takeShots } from "../capture/index.js";
 import type { CapturedPage, CapturedSite, Shot } from "../capture/types.js";
+import { formatBytes, type PageWeight, PRIVACY_FRIENDLY, trackWeight } from "../capture/weight.js";
 import { launchBrowser } from "../core/browser.js";
 import type { Config } from "../core/config.js";
 import { similarity } from "../core/image.js";
 import type { Project } from "../core/project.js";
+import { type AuditResult, auditSite } from "./audit.js";
 import { buildSite, type PreviewServer, startPreview } from "./build.js";
-import { buildSiteJson, downloadSiteAssets, pageJsonFromContent, pageJsonFromSpec, writeProjectData } from "./compose.js";
-import { systemAnalyze, systemFix, systemPage } from "./prompts.js";
+import { buildSiteJson, downloadSiteAssets, pageJsonFromContent, pageJsonFromSpec, writeProjectData, writeRedirects } from "./compose.js";
+import { type OptimizeResult, optimizeImages } from "./optimize.js";
 import { rulesSpec } from "./rules.js";
 import { type Analysis, AnalysisSchema, FixSchema, type PageSpec, PageSpecSchema } from "./spec.js";
 import { type Theme, themeFromTokens } from "./theme.js";
@@ -27,16 +30,29 @@ export interface PageResult {
   rounds: number;
   contentKept?: number;
   notes: string[];
+  /** Network cost of the original page vs the new one (desktop) */
+  weightBefore?: PageWeight;
+  weightAfter?: PageWeight;
 }
 
 export interface GenerateResult {
   ok: boolean;
   pages: PageResult[];
   warnings: string[];
+  /** AI cost of this run */
   costUsd: number;
+  /** AI cost of all runs in this project folder (what the cost cap counts) */
+  totalCostUsd: number;
+  /** Tokens of this run (cached answers count 0) */
   tokens: { input: number; output: number };
   buildOutput?: string;
   preview?: PreviewServer;
+  /** Image optimization (null: sharp not available) */
+  images?: OptimizeResult | null;
+  /** Old URLs redirected to new ones (_redirects / vercel.json) */
+  redirects?: number;
+  /** SEO/quality checks on the final build */
+  audit?: AuditResult;
 }
 
 /** Which pages get a visual (screenshot-guided) build; the rest use their own HTML content. */
@@ -56,21 +72,86 @@ export function planVisualPages(site: CapturedSite): CapturedPage[] {
   return visual;
 }
 
-export function estimateCost(site: CapturedSite, ai: AIClient, maxFixRounds: number) {
-  const pages = planVisualPages(site);
-  const aiPages = pages.slice(0, MAX_AI_PAGES);
-  const imgTokens = (s?: Shot) => (s ? s.tiles.length * estimateImageTokens(s.width, 1100) : 0);
-  let input = 4000 + estimateImageTokens(DESKTOP.width, 1100); // analysis
-  let output = 2500;
-  for (const p of aiPages) {
-    const blocksText = (p.extract?.blocks.length || 0) * 40;
-    const shotsT = imgTokens(p.shots?.desktop) + (p.shots?.mobile ? estimateImageTokens(MOBILE.width, 1500) : 0);
-    input += 3500 + blocksText + shotsT;
-    output += 3500;
-    input += maxFixRounds * (3500 + blocksText + 2 * imgTokens(p.shots?.desktop) + 3000);
-    output += maxFixRounds * 3500;
+export interface CostPart {
+  agent: string;
+  name: string;
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  usd: number | null;
+}
+
+/**
+ * Estimate before spending: analysis + one design per key page + worst-case fix rounds,
+ * each priced with the model its agent is routed to.
+ */
+export function estimateCost(site: CapturedSite, ai: AIClient, maxFixRounds: number, agents: AgentSet = loadAgents()) {
+  const pages = planVisualPages(site).slice(0, MAX_AI_PAGES);
+  const tile = estimateImageTokens(DESKTOP.width, 1100);
+  const mobileTile = estimateImageTokens(MOBILE.width, 1500);
+  const promptT = (a: Agent) => estimateTextTokens(a.system);
+  const blocksT = (p: CapturedPage) => Math.min(p.extract?.blocks.length || 0, MAX_BLOCKS) * 40;
+  const parts: { agent: Agent; input: number; output: number }[] = [];
+
+  const an = agents.analyzer;
+  parts.push({ agent: an, input: promptT(an) + 2500 + Math.min(1, an.maxImages) * tile, output: Math.min(an.maxOutputTokens, 2500) });
+
+  const de = agents["page-designer"];
+  const dSplit = designerSplit(de);
+  let input = 0;
+  let output = 0;
+  for (const p of pages) {
+    const tiles = Math.min(p.shots?.desktop?.tiles.length ?? 0, dSplit.desktop);
+    input += promptT(de) + 600 + blocksT(p) + tiles * tile + (p.shots?.mobile && dSplit.mobile ? mobileTile : 0);
+    output += Math.min(de.maxOutputTokens, 3500);
   }
-  return { aiPages: aiPages.length, otherPages: site.pages.length - aiPages.length, inputTokens: input, outputTokens: output, usd: ai.usdFor(input, output) };
+  parts.push({ agent: de, input, output });
+
+  const fx = agents["page-fixer"];
+  const half = fixerSplit(fx);
+  input = 0;
+  output = 0;
+  for (const p of pages) {
+    const tiles = Math.min(p.shots?.desktop?.tiles.length ?? 0, half);
+    input += maxFixRounds * (promptT(fx) + 600 + blocksT(p) + 3000 + 2 * tiles * tile);
+    output += maxFixRounds * Math.min(fx.maxOutputTokens, 3500);
+  }
+  if (maxFixRounds > 0) parts.push({ agent: fx, input, output });
+
+  const breakdown: CostPart[] = parts.map(({ agent, input, output }) => {
+    const route = ai.route(agent);
+    return {
+      agent: agent.id,
+      name: agent.name,
+      provider: route.provider,
+      model: route.model,
+      inputTokens: input,
+      outputTokens: output,
+      usd: ai.usdFor(input, output, route),
+    };
+  });
+  const sum = (k: "inputTokens" | "outputTokens") => breakdown.reduce((s, b) => s + b[k], 0);
+  return {
+    aiPages: pages.length,
+    otherPages: site.pages.length - pages.length,
+    inputTokens: sum("inputTokens"),
+    outputTokens: sum("outputTokens"),
+    usd: breakdown.every((b) => b.usd !== null) ? breakdown.reduce((s, b) => s + (b.usd ?? 0), 0) : null,
+    breakdown,
+    /** Agents whose own provider can't be used (missing key…) */
+    routeWarnings: [...new Set(parts.flatMap((p) => ai.route(p.agent).warnings))],
+  };
+}
+
+/** Designer images: desktop slices + one mobile screenshot (when the agent allows 2+ images). */
+function designerSplit(a: Pick<Agent, "maxImages">) {
+  return { desktop: Math.max(1, a.maxImages - (a.maxImages >= 2 ? 1 : 0)), mobile: a.maxImages >= 2 ? 1 : 0 };
+}
+
+/** Fixer images: half ORIGINAL, half REBUILT. */
+function fixerSplit(a: Pick<Agent, "maxImages">) {
+  return Math.max(1, Math.floor(a.maxImages / 2));
 }
 
 const readImg = (file: string, width: number, height: number, label?: string): AIImage => ({
@@ -88,8 +169,12 @@ function tileImages(shot: Shot | undefined, tileH: number, label: string, max = 
     .map((t, i) => readImg(t, shot.width, Math.min(tileH, shot.height - i * tileH), `${label} — slice ${i + 1}/${shot.tiles.length} (y=${i * tileH}px)`));
 }
 
+/** Max blocks sent to the AI per page (keeps very long pages within context and budget). */
+const MAX_BLOCKS = 350;
+
 function blocksSummary(p: CapturedPage): string {
-  const lines = (p.extract?.blocks || []).map((b) => {
+  const all = p.extract?.blocks || [];
+  const lines = all.slice(0, MAX_BLOCKS).map((b) => {
     const pos = `@${b.rect.x},${b.rect.y} ${b.rect.w}x${b.rect.h}`;
     const what =
       b.tag === "image" || b.tag === "bg"
@@ -103,6 +188,8 @@ function blocksSummary(p: CapturedPage): string {
               : `${b.tag}${b.level ? " h" + b.level : ""} "${(b.text || "").slice(0, 180)}${(b.text || "").length > 180 ? "…" : ""}"`;
     return `${b.id} | s${b.section} | ${what} | ${pos}`;
   });
+  if (all.length > MAX_BLOCKS)
+    lines.push(`… ${all.length - MAX_BLOCKS} more blocks not shown (very long page): keep the remaining content as richtext sections in reading order.`);
   return lines.join("\n");
 }
 
@@ -156,8 +243,13 @@ export async function generateSite(opts: {
   ai: AIClient;
   onStatus?: (msg: string) => void;
   keepPreview?: boolean;
+  /** Agents to use (default: loaded from agents/*.md with project and user overrides) */
+  agents?: AgentSet;
 }): Promise<GenerateResult> {
   const { project, site, cfg, ai } = opts;
+  const agents = opts.agents ?? loadAgents(project.dir);
+  const ledgerStart = ai.entries.length;
+  const runCost = () => ai.entries.slice(ledgerStart).reduce((sum, e) => sum + (e.usd ?? 0), 0);
   const log = opts.onStatus || (() => {});
   const warnings: string[] = [...site.warnings];
   const logDir = path.join(project.work, "ai-log");
@@ -165,6 +257,16 @@ export async function generateSite(opts: {
   // 1) assets
   log("Downloading images and fonts…");
   const { fontFaces } = await downloadSiteAssets(site, project, log);
+  log("Optimizing images…");
+  const images = await optimizeImages(project, log).catch(() => null);
+  const redirects = writeRedirects(project, site);
+  // tracking that is NOT carried over (needs consent): tell the owner
+  const dropped = (site.trackers ?? []).filter((t) => !PRIVACY_FRIENDLY.has(t.name) || !site.analytics);
+  if (dropped.length)
+    warnings.push(
+      `The original site used ${dropped.map((t) => (t.id ? `${t.name} (${t.id})` : t.name)).join(", ")}. The new site has no tracking (faster, no cookie banner needed). ` +
+        `For visitor statistics without cookies, set "analytics" in src/data/site.json (Plausible, Umami or Cloudflare).`,
+    );
 
   // 2) theme + site analysis
   const theme = themeFromTokens(site.tokens);
@@ -188,10 +290,9 @@ export async function generateSite(opts: {
       };
       analysis = await ai.json({
         task: "analyze",
-        system: systemAnalyze(),
+        agent: agents.analyzer,
         schema: AnalysisSchema,
         logDir,
-        maxOutputTokens: 3000,
         text: `Site data:\n${JSON.stringify(summary)}`,
         images: home?.shots?.desktop
           ? [readImg(home.shots.desktop.tiles[0], DESKTOP.width, Math.min(1100, home.shots.desktop.height), "Homepage, top of page")]
@@ -222,17 +323,19 @@ export async function generateSite(opts: {
         log(`AI: designing ${p.path} from screenshots…`);
         spec = await ai.json({
           task: `page ${p.id}`,
-          system: systemPage(),
+          agent: agents["page-designer"],
           schema: PageSpecSchema,
           logDir,
-          maxOutputTokens: 9000,
           text: [
             `Page: ${p.path} (id "${p.id}", kind ${p.kind}, title "${p.title}")`,
             `Theme already applied: ${themeVars(theme)}`,
             `Content blocks (id | section | content | position@x,y size):`,
             blocksSummary(p),
           ].join("\n\n"),
-          images: [...tileImages(p.shots?.desktop, 1100, "ORIGINAL desktop"), ...tileImages(p.shots?.mobile, 1500, "ORIGINAL mobile", 1)],
+          images: [
+            ...tileImages(p.shots?.desktop, 1100, "ORIGINAL desktop", designerSplit(agents["page-designer"]).desktop),
+            ...tileImages(p.shots?.mobile, 1500, "ORIGINAL mobile", designerSplit(agents["page-designer"]).mobile),
+          ],
         });
         aiUsed++;
         if (spec) res.mode = "ai";
@@ -280,8 +383,9 @@ export async function generateSite(opts: {
       ok: false,
       pages: [...results.values()],
       warnings: [...warnings, "Build failed. See details below."],
-      costUsd: ai.spentUsd(),
-      tokens: tokens(ai),
+      costUsd: runCost(),
+      totalCostUsd: ai.spentUsd(),
+      tokens: tokens(ai, ledgerStart),
       buildOutput: build.output,
     };
   }
@@ -301,6 +405,7 @@ export async function generateSite(opts: {
           const orig = p.shots?.[kind];
           if (!orig) continue;
           const page = await ctx.newPage();
+          const weight = kind === "desktop" ? trackWeight(page, "127.0.0.1") : null;
           try {
             await page.goto(preview.url + encodeURI(p.path), { waitUntil: "load", timeout: 30_000 });
             await page
@@ -317,6 +422,11 @@ export async function generateSite(opts: {
             await page.waitForTimeout(300);
             const shot = await takeShots(page, path.join(project.work, "shots-new"), `${id}.${kind}`, vp, tile, kind === "desktop" ? 6 : 2);
             r[kind] = similarity(fs.readFileSync(orig.thumb), fs.readFileSync(shot.thumb)).score;
+            if (weight) {
+              const w = await weight.stop();
+              r.weightBefore = p.weight;
+              r.weightAfter = { bytes: w.bytes, requests: w.requests, thirdParties: w.thirdParties };
+            }
           } finally {
             await page.close();
           }
@@ -358,10 +468,9 @@ export async function generateSite(opts: {
             .map((f) => path.join(newShotsDir, f));
           const fix = await ai.json({
             task: `fix ${id} r${round}`,
-            system: systemFix(),
+            agent: agents["page-fixer"],
             schema: FixSchema,
             logDir,
-            maxOutputTokens: 9000,
             text: [
               `Page ${p.path} (id "${id}"). Current visual match: desktop ${r.desktop}%, mobile ${r.mobile ?? "n/a"}%.`,
               `Theme: ${themeVars(theme)}`,
@@ -369,8 +478,8 @@ export async function generateSite(opts: {
               `Content blocks:\n${blocksSummary(p)}`,
             ].join("\n\n"),
             images: [
-              ...tileImages(p.shots?.desktop, 1100, "ORIGINAL desktop", 4),
-              ...newTiles.slice(0, 4).map((t, i) => readImg(t, DESKTOP.width, 1100, `REBUILT desktop — slice ${i + 1}`)),
+              ...tileImages(p.shots?.desktop, 1100, "ORIGINAL desktop", fixerSplit(agents["page-fixer"])),
+              ...newTiles.slice(0, fixerSplit(agents["page-fixer"])).map((t, i) => readImg(t, DESKTOP.width, 1100, `REBUILT desktop — slice ${i + 1}`)),
             ],
           });
           r.rounds = round;
@@ -428,9 +537,30 @@ export async function generateSite(opts: {
     ),
   });
   if (!opts.keepPreview) await preview.close();
-  return { ok: true, pages: [...results.values()], warnings, costUsd: ai.spentUsd(), tokens: tokens(ai), preview: opts.keepPreview ? preview : undefined };
+  const audit = auditSite(project);
+  return {
+    ok: true,
+    pages: [...results.values()],
+    warnings,
+    costUsd: runCost(),
+    totalCostUsd: ai.spentUsd(),
+    tokens: tokens(ai, ledgerStart),
+    preview: opts.keepPreview ? preview : undefined,
+    images,
+    redirects,
+    audit,
+  };
 }
 
-function tokens(ai: AIClient) {
-  return ai.entries.reduce((t, e) => ({ input: t.input + e.inputTokens, output: t.output + e.outputTokens }), { input: 0, output: 0 });
+/** One line per visual page: "/ 2.4 MB → 310 KB (−87%), 78 → 14 requests, 9 → 0 third parties" */
+export function weightSummary(r: PageResult): string | null {
+  const a = r.weightBefore,
+    b = r.weightAfter;
+  if (!a || !b || !a.bytes) return null;
+  const pct = Math.round((1 - b.bytes / a.bytes) * 100);
+  return `${formatBytes(a.bytes)} → ${formatBytes(b.bytes)} (${pct >= 0 ? "−" : "+"}${Math.abs(pct)}%), ${a.requests} → ${b.requests} requests, ${a.thirdParties.length} → ${b.thirdParties.length} third parties`;
+}
+
+function tokens(ai: AIClient, from = 0) {
+  return ai.entries.slice(from).reduce((t, e) => ({ input: t.input + e.inputTokens, output: t.output + e.outputTokens }), { input: 0, output: 0 });
 }

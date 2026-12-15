@@ -51,6 +51,15 @@ export async function setupCommand(opts: { quick?: boolean } = {}): Promise<Conf
     );
   }
 
+  if (!info.free) {
+    p.note(
+      `While converting, screenshots and the text of the website are sent to ${info.label} to design the pages.\n` +
+        "Only convert sites you own or have permission for (e.g. a client's site with their consent).\n" +
+        "For maximum privacy, choose a local model: nothing leaves your computer.",
+      "Privacy",
+    );
+  }
+
   if (info.needsKey) {
     const existing = resolveApiKey(cfg, provider);
     let change = true;

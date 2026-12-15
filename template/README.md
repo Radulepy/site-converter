@@ -10,4 +10,10 @@ Build: `npm install && npm run build` → static files in `dist/`.
 
 Edit with AI: `site-converter edit` in this folder.
 
+Privacy: maps and videos load only after a visitor clicks (`"privacy": { "consentEmbeds": true }` in `src/data/site.json`). For visitor statistics without a cookie banner, set `"analytics": { "provider": "plausible", "id": "yourdomain.com" }` (or `umami` / `cloudflare`).
+
+Interface texts (menu, buttons, form messages, 404) follow `lang` in `site.json`; change any of them with `"strings": { "send": "…" }`.
+
+Editing with an AI coding agent: see `AGENTS.md`.
+
 Credit line: set `"credit": false` in `src/data/site.json` to remove the small "Built with … by KronWeb.ro" line and HTML comment.

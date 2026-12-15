@@ -8,13 +8,18 @@ import { BRAND } from "../brand.js";
 import { hasConfig, loadConfig, type ProviderId } from "../core/config.js";
 import { Project } from "../core/project.js";
 import { buildSite, startPreview } from "../generate/build.js";
+import { agentsCommand } from "./commands/agents.js";
 import { convertCommand } from "./commands/convert.js";
 import { deployCommand } from "./commands/deploy.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { reviewLoop } from "./commands/review.js";
 import { setupCommand } from "./commands/setup.js";
 import { spinner } from "./ui/prompt.js";
+import { printBugReport, updateNotice } from "./ui/support.js";
 import { banner, c, VERSION } from "./ui/theme.js";
+
+// AI SDK warnings (deprecations, unsupported settings) would print over the spinner; show them only when debugging
+if (!process.env.DEBUG) (globalThis as any).AI_SDK_LOG_WARNINGS = false;
 
 // A malformed web server must never crash the whole tool (Node's HTTP client can assert on broken responses).
 process.on("uncaughtException", (err: any) => {
@@ -23,6 +28,7 @@ process.on("uncaughtException", (err: any) => {
     return;
   }
   console.error(c.err(`\n✗ ${err?.message || err}`));
+  printBugReport(err);
   process.exit(1);
 });
 
@@ -34,6 +40,7 @@ function findProject(dir?: string): Project | null {
 async function mainMenu() {
   console.log(banner());
   p.intro(c.bold(`${BRAND.name}`));
+  const update = updateNotice(); // in the background while the menu shows
   const cfg = hasConfig() ? loadConfig() : null;
   if (cfg) p.log.info(c.dim(`AI: ${providerInfo(cfg.provider).label} · ${modelFor(cfg)} · cap $${cfg.costCapUsd}/site`));
   const here = findProject();
@@ -44,12 +51,14 @@ async function mainMenu() {
       ...(here ? [{ value: "edit", label: `Continue with ${path.basename(here.dir)}`, hint: "review, edit, deploy" }] : []),
       { value: "open", label: "Open an existing project folder" },
       { value: "setup", label: "AI provider & settings" },
+      { value: "agents", label: "AI agents (prompts & models)", hint: "one file per agent" },
       { value: "doctor", label: "Check my computer (doctor)" },
       { value: "exit", label: "Exit" },
     ],
   });
   if (p.isCancel(action) || action === "exit") {
-    p.outro("Bye!");
+    const u = await update;
+    p.outro(u ? c.dim(u) : "Bye!");
     return;
   }
   if (action === "convert") {
@@ -63,6 +72,11 @@ async function mainMenu() {
   }
   if (action === "doctor") {
     await doctorCommand({ fix: true });
+    return;
+  }
+  if (action === "agents") {
+    await agentsCommand(undefined, []);
+    p.outro("Saved.");
     return;
   }
   if (action === "edit" && here) {
@@ -94,9 +108,14 @@ program
   .option("-y, --yes", "no questions (use defaults)")
   .option("--no-open", "don't open the browser")
   .option("--no-review", "stop after building (no review/edit/deploy prompts)")
+  .option("--no-cache", "don't reuse earlier AI answers for identical requests")
+  .option("--resume", "rebuild from the capture saved in the output folder (no new crawl)")
+  .option("--json", "print progress as JSON lines for scripts and CI (no questions)")
   .action(async (url, o) => {
-    console.log(banner());
-    p.intro(c.bold("Convert a website"));
+    if (!o.json) {
+      console.log(banner());
+      p.intro(c.bold("Convert a website"));
+    }
     const code = await convertCommand(url, {
       out: o.out,
       maxPages: o.maxPages,
@@ -104,8 +123,15 @@ program
       yes: o.yes,
       open: o.open,
       review: o.review,
+      cache: o.cache,
+      resume: o.resume,
+      json: o.json,
     });
-    p.outro(code === 0 ? "Done." : "Finished with errors.");
+    if (!o.json) {
+      p.outro(code === 0 ? "Done." : "Finished with errors.");
+      const update = await updateNotice();
+      if (update) console.log(c.dim(update));
+    }
     process.exit(code);
   });
 
@@ -168,6 +194,32 @@ program
     p.intro(c.bold("Setup"));
     await setupCommand();
     p.outro("Ready. Run: " + c.accent(`${BRAND.slug} convert <url>`));
+  });
+
+program
+  .command("agents")
+  .argument("[action]", "list | show | edit | set | reset | path")
+  .argument("[args...]", "agent id, setting and value")
+  .option("--project [dir]", "change agents for one website project instead of all conversions")
+  .description("See and customise the AI agents (one file each: prompt + model + settings)")
+  .addHelpText(
+    "after",
+    `
+Examples:
+  $ ${BRAND.slug} agents                              interactive
+  $ ${BRAND.slug} agents set analyzer model claude-haiku-5-5
+  $ ${BRAND.slug} agents set page-designer provider openai
+  $ ${BRAND.slug} agents edit page-designer          opens your copy of the prompt
+  $ ${BRAND.slug} agents reset page-designer`,
+  )
+  .action(async (action, args, o) => {
+    try {
+      const code = await agentsCommand(action, args ?? [], { project: o.project === true ? "." : o.project });
+      process.exit(code);
+    } catch (e) {
+      console.error(c.err(`✗ ${(e as Error).message}`));
+      process.exit(1);
+    }
   });
 
 program

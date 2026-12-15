@@ -1,0 +1,15 @@
+---
+// Click-to-load embed (maps, videos): nothing is requested from Google/YouTube until the visitor clicks.
+// site.json → privacy.consentEmbeds: false loads embeds immediately instead.
+import { embedHost, t } from "../../lib/i18n";
+interface Props { src: string; title?: string; kind?: "map" | "video" | "embed"; height?: number }
+const { src, title = "", kind = "embed", height } = Astro.props;
+const host = embedHost(src);
+const label = kind === "map" ? t("loadMap") : kind === "video" ? t("loadVideo") : t("loadEmbed");
+---
+{src && (
+  <div class={`sc-embed sc-embed-${kind}`} data-src={src} data-kind={kind} data-title={title} style={height ? `min-height:${height}px` : undefined}>
+    <button type="button" class="sc-embed-btn">{label}</button>
+    {host && <p class="sc-embed-note">{t("embedNote", { host })}</p>}
+  </div>
+)}

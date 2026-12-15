@@ -2,6 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
+import zlib from "node:zlib";
 import { npm } from "../core/exec.js";
 import type { Project } from "../core/project.js";
 
@@ -73,6 +74,8 @@ async function freePort(start = 4321): Promise<number> {
 }
 
 /** Static server for dist/ with live reload (pages refresh automatically after an edit). */
+const COMPRESSIBLE = new Set([".html", ".css", ".js", ".mjs", ".json", ".svg", ".xml", ".txt"]);
+
 export async function startPreview(project: Project, opts: { liveReload?: boolean } = {}): Promise<PreviewServer> {
   const clients = new Set<http.ServerResponse>();
   const RELOAD = `<script>(()=>{try{const e=new EventSource("/__reload");e.onmessage=()=>location.reload();}catch{}})();</script>`;
@@ -85,9 +88,17 @@ export async function startPreview(project: Project, opts: { liveReload?: boolea
       req.on("close", () => clients.delete(res));
       return;
     }
-    const p = decodeURIComponent(url.pathname);
+    let p: string;
+    try {
+      p = decodeURIComponent(url.pathname);
+    } catch {
+      res.writeHead(400).end("Bad request");
+      return;
+    }
     let file = path.join(project.distDir, p);
-    if (!file.startsWith(project.distDir)) {
+    const rel = path.relative(project.distDir, file);
+    // "dist-secret/…" would pass a startsWith check; path.relative catches every escape
+    if (rel.startsWith("..") || path.isAbsolute(rel)) {
       res.writeHead(403).end();
       return;
     }
@@ -105,7 +116,13 @@ export async function startPreview(project: Project, opts: { liveReload?: boolea
     const ext = path.extname(file).toLowerCase();
     let body: Buffer | string = fs.readFileSync(file);
     if (ext === ".html" && opts.liveReload !== false) body = body.toString().replace("</body>", RELOAD + "</body>");
-    res.writeHead(status, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "no-store" });
+    const headers: Record<string, string> = { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "no-store" };
+    // compress text like every real host does, so measured page weights are realistic
+    if (COMPRESSIBLE.has(ext) && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""))) {
+      body = zlib.gzipSync(body);
+      headers["Content-Encoding"] = "gzip";
+    }
+    res.writeHead(status, headers);
     res.end(body);
   });
   const port = await freePort();

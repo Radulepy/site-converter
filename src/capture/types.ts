@@ -1,3 +1,4 @@
+import type { PageWeight, Tracker } from "./weight.js";
 export interface Block {
   /** Stable id used by the AI to reference content, e.g. "p3.b12" */
   id: string;
@@ -93,6 +94,15 @@ export interface CapturedPage {
   extract?: PageExtract;
   shots?: { desktop?: Shot; mobile?: Shot };
   layoutKey?: string;
+  /** Network cost of the original page (desktop, after scrolling) */
+  weight?: PageWeight;
+}
+
+/** Cookieless analytics found on the original site, carried over to the new one. */
+export interface AnalyticsConfig {
+  provider: "plausible" | "umami" | "cloudflare";
+  id: string;
+  src?: string;
 }
 
 export interface CapturedSite {
@@ -113,4 +123,7 @@ export interface CapturedSite {
   warnings: string[];
   /** original URL → local path under public/ */
   media: Record<string, string>;
+  /** Analytics / ads / pixels seen on the homepage */
+  trackers?: Tracker[];
+  analytics?: AnalyticsConfig;
 }

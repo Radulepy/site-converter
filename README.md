@@ -30,10 +30,16 @@ npx site-converter convert https://your-website.com
 - **Never invents content:** the AI references the captured text and images; code copies them exactly. Blog posts are imported directly, so a 500-post blog costs the same as a 5-post blog.
 - **Cheap:** typical sites cost about **$1–3** in AI usage. You see an estimate first and set a spending cap (default $5).
 - **Your choice of AI:** Anthropic Claude, OpenAI GPT, Google Gemini, xAI Grok, or **local models** (Ollama, LM Studio). Or "No AI" rule-based mode for free.
+- **Configurable AI agents:** each of the four agents (analyzer, page designer, page fixer, site editor) is one Markdown file with its prompt and model settings. Give the simple jobs a cheap model and the design job your best one: `site-converter agents`. See [docs/AI-AGENTS.md](docs/AI-AGENTS.md).
+- **Re-runs cost almost nothing:** identical AI requests are cached, and `--resume` rebuilds from the saved capture without crawling again.
 - **Edit by chatting:** "make the header dark blue", "add a FAQ about prices": the preview reloads, every change is saved, and **undo** always works.
 - **SEO + GEO ready template:** responsive, accessible, structured data (Organization/LocalBusiness, WebPage, BlogPosting, BreadcrumbList, FAQPage), sitemap, `llms.txt`.
 - **Keeps your URLs** so search rankings carry over.
-- **Privacy by default:** private posts, drafts and form submissions are never exported. Fonts are self-hosted (no Google Fonts calls).
+- **Measurably faster:** images are resized and recompressed (camera and GPS data removed), and the report shows each key page's download size, requests and third-party domains before and after (on our WordPress test site the homepage went from 334 KB to 71 KB, −79%).
+- **GDPR-friendly:** maps and videos load only after a click, YouTube uses its no-cookie player, fonts are self-hosted, and Google Analytics and similar trackers are reported but not copied (cookieless Plausible, Umami and Cloudflare analytics are kept). Legal pages (Impressum, privacy policy, terms) are always migrated and stay in the footer.
+- **Speaks the site's language:** buttons, menus, form messages and the 404 page come in the site's language (EN, RO, DE, FR, ES, IT, NL, PT). A wrong WordPress language setting (for example "en-US" on a Romanian site) is detected and corrected.
+- **SEO checks and redirects:** every page is checked for title, description, headings and alt text, and internal links that lead nowhere are listed. Old image URLs and `/feed/` redirect to the new ones (Netlify, Cloudflare Pages, Vercel), and an RSS feed is included.
+- **Privacy by default:** private posts, drafts and form submissions are never exported.
 - **Deploy in one step:** GitHub Pages (repo plus automatic build), Vercel, or a ZIP for any hosting (cPanel/FTP).
 - **Robust:** one broken page or private item never stops the run; everything is listed in the report.
 
@@ -71,11 +77,12 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Command | What it does |
 |---|---|
 | `site-converter` | Interactive menu |
-| `site-converter convert <url>` | Full conversion (`--out`, `--max-pages`, `--provider`, `--yes`, `--no-review`) |
+| `site-converter convert <url>` | Full conversion (`--out`, `--max-pages`, `--provider`, `--yes`, `--no-review`, `--resume`, `--no-cache`, `--json`) |
 | `site-converter edit [dir]` | Review, chat edits, undo, deploy an existing project |
 | `site-converter preview [dir]` | Build and open locally |
 | `site-converter deploy [dir]` | GitHub Pages, Vercel or ZIP (`--target github\|vercel\|zip`) |
 | `site-converter setup` | AI provider, model, API key, spending cap |
+| `site-converter agents` | See and customise the AI agents: model per agent, prompts (`list`, `show`, `edit`, `set`, `reset`, `path`) |
 | `site-converter doctor [--fix]` | Check Node, npm, git, browser, AI settings |
 
 API keys can also come from environment variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`.
@@ -91,6 +98,10 @@ public/media/             images      public/fonts/   self-hosted fonts
 Build with `npm run build`; output is plain static files in `dist/`.
 
 **Contact forms** are rebuilt with the same fields and look. Messages are delivered once you set `forms.endpoint` in `site.json` (your backend, Resend or a form service). Until then visitors see a friendly "not connected yet" note instead of a silently broken form.
+
+**Settings in `site.json`:** `privacy.consentEmbeds` (click-to-load maps and videos, default on), `analytics` (cookieless Plausible, Umami or Cloudflare), `strings` (override any interface text), `lang`.
+
+**AI-ready repository:** every generated site includes `AGENTS.md` plus `CLAUDE.md`, `GEMINI.md`, Copilot and Cursor instructions, so a coding agent knows how to edit it (content in JSON, keep URLs, build command).
 
 **Credit line:** generated sites include a very small "Built with Site Converter by KronWeb.ro" line in the footer and an HTML comment. Remove both with `"credit": false` in `src/data/site.json`.
 
@@ -129,6 +140,8 @@ npm install
 npm run dev -- convert https://example.com --provider mock   # no AI, free
 npm run lint && npm run typecheck && npm test
 ```
+Working with a coding agent? [AGENTS.md](AGENTS.md) is the single instruction file (Claude Code, Codex, Cursor, Copilot and Gemini CLI files are generated from it with `npm run agents:sync`), and Claude Code gets project skills: `/add-provider`, `/add-section`, `/tune-agent`, `/e2e`, `/release`.
+
 Roadmap and known gaps: [docs/ROADMAP.md](docs/ROADMAP.md). Rebranding/forking: the product name lives in `src/brand.ts` (`npm run rename -- new-slug "New Name"`).
 
 ## License
