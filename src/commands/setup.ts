@@ -65,7 +65,7 @@ export async function setupCommand(opts: { quick?: boolean } = {}): Promise<Conf
     }
   }
 
-  const modelChoice = bail(await p.select({
+  const modelChoice = provider === "mock" ? "rules" : bail(await p.select({
     message: "Model",
     initialValue: modelFor(cfg, provider),
     options: [
