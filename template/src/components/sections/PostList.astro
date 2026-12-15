@@ -1,0 +1,24 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+import { posts, formatDate, normalizePath } from "../../lib/data";
+const { s } = Astro.props;
+const list = posts(s.limit, s.category);
+---
+<Wrap s={s}>
+  <div class="container">
+    <Head s={s} />
+    <div class={`grid cols-${s.columns || 3}`}>
+      {list.map((p) => (
+        <article class="card">
+          {p.image && s.showImages !== false && <img src={p.image} alt="" loading="lazy" />}
+          <div class="card-body">
+            {p.date && <p class="meta"><time datetime={p.date}>{formatDate(p.date)}</time></p>}
+            <h3><a class="stretched" href={normalizePath(p.path)}>{p.title}</a></h3>
+            {p.excerpt && <p set:html={p.excerpt} />}
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</Wrap>

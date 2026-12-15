@@ -1,0 +1,23 @@
+{
+  "name": "My Website",
+  "url": "https://example.com",
+  "lang": "en",
+  "description": "",
+  "logo": null,
+  "nav": [{ "label": "Home", "href": "/" }],
+  "footer": { "text": "", "links": [], "social": [] },
+  "business": { "type": "Organization", "name": "", "phone": "", "email": "", "address": "" },
+  "theme": {
+    "colors": { "bg": "#ffffff", "surface": "#f5f5f4", "text": "#1c1917", "muted": "#57534e", "primary": "#1e3a5f", "primaryText": "#ffffff", "accent": "#b45309", "border": "#e7e5e4", "headerBg": "#ffffff", "headerText": "#1c1917", "footerBg": "#1c1917", "footerText": "#f5f5f4" },
+    "fonts": { "body": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", "heading": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", "faces": [] },
+    "radius": "8px",
+    "buttonRadius": "6px",
+    "maxWidth": "1180px",
+    "baseSize": "17px",
+    "headingWeight": "600",
+    "customCss": ""
+  },
+  "forms": { "endpoint": "", "provider": "" },
+  "credit": true,
+  "generator": { "name": "Site Converter", "url": "https://github.com/Radulepy/site-converter", "author": "KronWeb.ro", "authorUrl": "https://kronweb.ro" }
+}

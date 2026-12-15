@@ -1,0 +1,57 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+import { site } from "../../lib/data";
+const { s } = Astro.props;
+const fields = s.fields?.length ? s.fields : [
+  { name: "name", label: "Name", type: "text", required: true },
+  { name: "email", label: "Email", type: "email", required: true },
+  { name: "message", label: "Message", type: "textarea", required: true },
+];
+// Forms are UI-only until an endpoint is configured in src/data/site.json → forms.endpoint
+const endpoint = site.forms?.endpoint || "";
+const d = s.details || {};
+const hasDetails = d.phone || d.email || d.address || d.hours || s.mapEmbed;
+const formId = `form-${Math.random().toString(36).slice(2, 8)}`;
+---
+<Wrap s={s}>
+  <div class={`container ${hasDetails ? "contact-grid" : "narrow"}`}>
+    <div>
+      <Head s={s} />
+      {s.text && <p set:html={s.text} />}
+      <form id={formId} class="form" method="post" action={endpoint || undefined} data-connected={endpoint ? "true" : "false"}>
+        {fields.map((f: any) => f.type === "textarea" ? (
+          <label>{f.label}<textarea name={f.name} required={f.required} placeholder={f.placeholder}></textarea></label>
+        ) : f.type === "select" ? (
+          <label>{f.label}<select name={f.name} required={f.required}>{(f.options || []).map((o: string) => <option>{o}</option>)}</select></label>
+        ) : f.type === "checkbox" ? (
+          <label class="check"><input type="checkbox" name={f.name} required={f.required} /> <span set:html={f.label} /></label>
+        ) : (
+          <label>{f.label}<input type={f.type || "text"} name={f.name} required={f.required} placeholder={f.placeholder} autocomplete={f.type === "email" ? "email" : f.name === "name" ? "name" : f.type === "tel" ? "tel" : undefined} /></label>
+        ))}
+        <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true" />
+        <div><button class="btn" type="submit">{s.submitLabel || "Send"}</button></div>
+        <p class="form-note" role="status"></p>
+      </form>
+    </div>
+    {hasDetails && (
+      <aside class="contact-details">
+        {d.phone && <p><strong>{d.phoneLabel || "Phone"}:</strong> <a href={`tel:${String(d.phone).replace(/\s+/g, "")}`}>{d.phone}</a></p>}
+        {d.email && <p><strong>Email:</strong> <a href={`mailto:${d.email}`}>{d.email}</a></p>}
+        {d.address && <p set:html={d.address} />}
+        {d.hours && <p set:html={d.hours} />}
+        {s.mapEmbed && <div class="map-embed"><iframe src={s.mapEmbed} loading="lazy" title="Map" referrerpolicy="no-referrer-when-downgrade"></iframe></div>}
+      </aside>
+    )}
+  </div>
+</Wrap>
+<script is:inline define:vars={{ formId, notConnected: s.notConnectedMessage || "This form is not connected yet. Please contact us by phone or email." }}>
+  const f = document.getElementById(formId);
+  if (f && f.dataset.connected !== "true") {
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const n = f.querySelector(".form-note");
+      if (n) { n.textContent = notConnected; n.classList.add("show"); }
+    });
+  }
+</script>

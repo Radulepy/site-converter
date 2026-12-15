@@ -1,0 +1,5 @@
+---
+import Wrap from "./Wrap.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}><div class="container"><div set:html={s.html} /></div></Wrap>

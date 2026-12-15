@@ -1,0 +1,61 @@
+---
+import { site, absoluteUrl, type PageData } from "../lib/data";
+interface Props { page: PageData }
+const { page } = Astro.props;
+const title = page.kind === "home" ? (page.title || site.name) : `${page.title} | ${site.name}`;
+const description = page.description || site.description || "";
+const canonical = absoluteUrl(page.path);
+const image = page.image ? new URL(page.image, site.url || "https://example.com").href : (site.logo ? new URL(site.logo, site.url || "https://example.com").href : undefined);
+
+// Structured data for search engines and AI assistants (SEO + GEO)
+const org: Record<string, any> = {
+  "@type": site.business?.type || "Organization",
+  "@id": absoluteUrl("/") + "#org",
+  name: site.business?.name || site.name,
+  url: absoluteUrl("/"),
+};
+if (site.logo) org.logo = new URL(site.logo, site.url || "https://example.com").href;
+if (site.business?.phone) org.telephone = site.business.phone;
+if (site.business?.email) org.email = site.business.email;
+if (site.business?.address) org.address = site.business.address;
+
+const graph: any[] = [
+  org,
+  { "@type": "WebSite", "@id": absoluteUrl("/") + "#website", url: absoluteUrl("/"), name: site.name, inLanguage: site.lang, publisher: { "@id": org["@id"] } },
+];
+if (page.kind === "post") {
+  graph.push({
+    "@type": "BlogPosting", headline: page.title, description, url: canonical,
+    datePublished: page.date, dateModified: page.modified || page.date,
+    author: page.author ? { "@type": "Person", name: page.author } : { "@id": org["@id"] },
+    publisher: { "@id": org["@id"] }, image, inLanguage: site.lang,
+  });
+} else {
+  graph.push({ "@type": "WebPage", name: page.title, url: canonical, description, inLanguage: site.lang, isPartOf: { "@id": absoluteUrl("/") + "#website" } });
+}
+if (page.path !== "/") {
+  const crumbs = [{ name: site.name, url: absoluteUrl("/") }, { name: page.title, url: canonical }];
+  graph.push({ "@type": "BreadcrumbList", itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.url })) });
+}
+const faqItems = (page.sections || []).filter((s) => s.type === "faq").flatMap((s) => s.items || []);
+if (faqItems.length) {
+  graph.push({ "@type": "FAQPage", mainEntity: faqItems.map((f: any) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) });
+}
+const jsonLd = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
+---
+<title>{title}</title>
+{description && <meta name="description" content={description} />}
+<link rel="canonical" href={canonical} />
+{page.noindex && <meta name="robots" content="noindex" />}
+<meta property="og:type" content={page.kind === "post" ? "article" : "website"} />
+<meta property="og:title" content={page.title || site.name} />
+{description && <meta property="og:description" content={description} />}
+<meta property="og:url" content={canonical} />
+<meta property="og:site_name" content={site.name} />
+<meta property="og:locale" content={(site.lang || "en").replace("-", "_")} />
+{image && <meta property="og:image" content={image} />}
+<meta name="twitter:card" content={image ? "summary_large_image" : "summary"} />
+{page.kind === "post" && page.date && <meta property="article:published_time" content={page.date} />}
+<link rel="sitemap" href="/sitemap-index.xml" />
+<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM summary" />
+<script type="application/ld+json" set:html={jsonLd} />

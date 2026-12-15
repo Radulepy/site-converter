@@ -1,0 +1,35 @@
+---
+import Seo from "../components/Seo.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import { site, type PageData } from "../lib/data";
+import "../styles/global.css";
+import "../styles/wp-blocks.css";
+interface Props { page: PageData }
+const { page } = Astro.props;
+const t = site.theme;
+const c = t.colors;
+const vars = `:root{--c-bg:${c.bg};--c-surface:${c.surface};--c-text:${c.text};--c-muted:${c.muted};--c-primary:${c.primary};--c-primary-text:${c.primaryText};--c-accent:${c.accent};--c-border:${c.border};--c-header-bg:${c.headerBg};--c-header-text:${c.headerText};--c-footer-bg:${c.footerBg};--c-footer-text:${c.footerText};--f-body:${t.fonts.body};--f-heading:${t.fonts.heading};--radius:${t.radius};--btn-radius:${t.buttonRadius};--max-w:${t.maxWidth};--base-size:${t.baseSize};--h-weight:${t.headingWeight};}`;
+const faces = (t.fonts.faces || []).map((f: any) => `@font-face{font-family:${JSON.stringify(f.family)};src:url(${JSON.stringify(f.src)}) format(${JSON.stringify(f.format || "woff2")});font-weight:${f.weight || "400"};font-style:${f.style || "normal"};font-display:swap;}`).join("");
+const credit = site.credit !== false;
+---
+<!doctype html>
+<html lang={site.lang || "en"}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={site.generator?.name || "Site Converter"} />
+    {credit && <Fragment set:html={`<!-- This website was built with ${site.generator?.name || "Site Converter"}, developed by ${site.generator?.author || "KronWeb.ro"} (${site.generator?.authorUrl || "https://kronweb.ro"}). You may remove this credit: set "credit": false in src/data/site.json. -->`} />}
+    <Seo page={page} />
+    {site.favicon && <link rel="icon" href={site.favicon} />}
+    <style is:inline set:html={faces + vars + (t.customCss || "") + (page.pageCss || "")}></style>
+  </head>
+  <body class={`kind-${page.kind} page-${page.id}`}>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>

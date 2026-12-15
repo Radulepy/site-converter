@@ -1,0 +1,13 @@
+---
+interface Props { buttons?: any[]; onDark?: boolean }
+const { buttons = [], onDark = false } = Astro.props;
+---
+{buttons.length > 0 && (
+  <div class="btn-row">
+    {buttons.map((b, i) => {
+      const style = b.style || (i === 0 ? "primary" : "secondary");
+      const cls = onDark ? (style === "primary" ? "btn light" : "btn ghost-light") : `btn ${style === "secondary" ? "secondary" : ""}`;
+      return <a class={cls} href={b.href || "#"}>{b.label}</a>;
+    })}
+  </div>
+)}

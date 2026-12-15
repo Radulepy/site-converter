@@ -1,0 +1,61 @@
+---
+import Buttons from "./Buttons.astro";
+const { s } = Astro.props;
+const variant = s.variant || (s.image ? "cover" : "centered");
+const align = s.align || (variant === "split" ? "left" : "center");
+const Tag = s.level === 2 ? "h2" : "h1";
+---
+{variant === "cover" && s.boxed ? (
+  <section class="section spacing-sm">
+    <div class="container">
+      <div class={`hero hero-cover hero-boxed align-${align}`} style={`--overlay:${s.overlay ?? 0.45}`}>
+        {s.image && <img class="hero-bg" src={s.image} alt="" fetchpriority="high" />}
+        <div class="hero-overlay"></div>
+        <div class="hero-inner">
+          <div class="hero-content">
+            {s.eyebrow && <p class="eyebrow">{s.eyebrow}</p>}
+            <Tag>{s.heading}</Tag>
+            {s.text && <p set:html={s.text} />}
+            <Buttons buttons={s.buttons} onDark />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+) : variant === "cover" ? (
+  <section class={`hero hero-cover align-${align}`} style={`--overlay:${s.overlay ?? 0.45}`}>
+    {s.image && <img class="hero-bg" src={s.image} alt="" fetchpriority="high" />}
+    <div class="hero-overlay"></div>
+    <div class="container">
+      <div class="hero-content">
+        {s.eyebrow && <p class="eyebrow">{s.eyebrow}</p>}
+        <Tag>{s.heading}</Tag>
+        {s.text && <p set:html={s.text} />}
+        <Buttons buttons={s.buttons} onDark />
+      </div>
+    </div>
+  </section>
+) : variant === "split" ? (
+  <section class={`hero hero-split section ${s.background ? "bg-" + s.background : ""}`}>
+    <div class="container">
+      <div class="hero-content">
+        {s.eyebrow && <p class="eyebrow">{s.eyebrow}</p>}
+        <Tag>{s.heading}</Tag>
+        {s.text && <p set:html={s.text} />}
+        <Buttons buttons={s.buttons} />
+      </div>
+      {s.image && <img src={s.image} alt={s.imageAlt || ""} fetchpriority="high" />}
+    </div>
+  </section>
+) : (
+  <section class={`hero section align-${align} ${s.background ? "bg-" + s.background : ""}`}>
+    <div class="container">
+      <div class="hero-content">
+        {s.eyebrow && <p class="eyebrow">{s.eyebrow}</p>}
+        <Tag>{s.heading}</Tag>
+        {s.text && <p set:html={s.text} />}
+        <Buttons buttons={s.buttons} onDark={s.background === "primary" || s.background === "dark"} />
+      </div>
+    </div>
+  </section>
+)}

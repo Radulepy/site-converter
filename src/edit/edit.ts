@@ -1,0 +1,111 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { Config } from "../core/config.js";
+import type { Project } from "../core/project.js";
+import { git, hasGit } from "../core/exec.js";
+import { AIClient, type AIImage } from "../ai/client.js";
+import { EditSchema, type EditSpec } from "../generate/spec.js";
+import { SYSTEM_EDIT } from "../generate/prompts.js";
+import { scopeCss } from "../generate/compose.js";
+
+/** Save a version of the site's data (git commit). Works without git too (copies to .site-converter/versions). */
+export async function saveVersion(project: Project, message: string): Promise<void> {
+  if (await hasGit()) {
+    if (!fs.existsSync(path.join(project.dir, ".git"))) {
+      await git(["init", "-q", "-b", "main"], project.dir);
+      await git(["config", "user.name", "Site Converter"], project.dir);
+      await git(["config", "user.email", "site-converter@localhost"], project.dir);
+    }
+    await git(["add", "-A"], project.dir);
+    await git(["commit", "-q", "-m", message, "--allow-empty"], project.dir);
+    return;
+  }
+  const dir = path.join(project.work, "versions", String(Date.now()));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.cpSync(project.dataDir, path.join(dir, "data"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "message.txt"), message);
+}
+
+export async function listVersions(project: Project): Promise<{ id: string; message: string }[]> {
+  if (fs.existsSync(path.join(project.dir, ".git"))) {
+    const r = await git(["log", "--pretty=format:%h\t%s", "-n", "20"], project.dir);
+    return r.output.split("\n").filter(Boolean).map((l) => { const [id, ...m] = l.split("\t"); return { id, message: m.join("\t") }; });
+  }
+  const dir = path.join(project.work, "versions");
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).sort().reverse().map((id) => ({ id, message: fs.readFileSync(path.join(dir, id, "message.txt"), "utf8") }));
+}
+
+/** Undo the last edit by restoring the previous version of src/ and public/. */
+export async function undoLast(project: Project): Promise<string | null> {
+  const versions = await listVersions(project);
+  if (versions.length < 2) return null;
+  if (fs.existsSync(path.join(project.dir, ".git"))) {
+    await git(["checkout", versions[1].id, "--", "src", "public"], project.dir);
+    await saveVersion(project, `Undo: ${versions[0].message}`);
+    return versions[0].message;
+  }
+  const prev = path.join(project.work, "versions", versions[1].id, "data");
+  fs.rmSync(project.dataDir, { recursive: true, force: true });
+  fs.cpSync(prev, project.dataDir, { recursive: true });
+  fs.rmSync(path.join(project.work, "versions", versions[0].id), { recursive: true, force: true });
+  return versions[0].message;
+}
+
+function pickPages(project: Project, instruction: string, focusPath?: string): any[] {
+  const pages = project.pages();
+  const text = instruction.toLowerCase();
+  const picked = pages.filter((p) =>
+    (focusPath && p.path === focusPath) ||
+    (p.path !== "/" && text.includes(p.path.replace(/\//g, " ").trim().toLowerCase())) ||
+    (p.title && text.includes(String(p.title).toLowerCase())));
+  if (!picked.length) {
+    const home = pages.find((p) => p.path === "/");
+    if (home && !/\b(all pages|every page|header|footer|menu|colou?r|font|logo)\b/.test(text)) picked.push(home);
+  }
+  return picked.slice(0, 3);
+}
+
+/** Apply an AI edit. Returns the summary and the list of changed files. */
+export async function applyEdit(opts: { project: Project; cfg: Config; ai: AIClient; instruction: string; focusPath?: string; screenshot?: string }): Promise<{ summary: string; changed: string[] }> {
+  const { project, ai } = opts;
+  if (ai.isMock) throw new Error("Editing with chat needs an AI provider. Run `site-converter setup` and choose Claude, OpenAI, Gemini, Grok or a local model.");
+  const site = project.site<any>();
+  const pages = pickPages(project, opts.instruction, opts.focusPath);
+  const all = project.pages().map((p) => ({ id: p.id, path: p.path, title: p.title, kind: p.kind, sections: (p.sections || []).map((s: any) => s.type) }));
+  const images: AIImage[] = [];
+  if (opts.screenshot && fs.existsSync(opts.screenshot)) images.push({ data: fs.readFileSync(opts.screenshot), mediaType: "image/jpeg", width: 1366, height: 1100, label: "Current page (top)" });
+  const edit = await ai.json<EditSpec>({
+    task: "edit", system: SYSTEM_EDIT, schema: EditSchema, logDir: path.join(project.work, "ai-log"), maxOutputTokens: 10000, images,
+    text: [
+      `Owner's request: """${opts.instruction}"""`,
+      `site.json (global): ${JSON.stringify({ name: site.name, description: site.description, nav: site.nav, footer: site.footer, business: site.business, theme: site.theme })}`,
+      `All pages: ${JSON.stringify(all)}`,
+      `Full JSON of the most relevant pages:\n${pages.map((p) => JSON.stringify(p)).join("\n\n")}`,
+    ].join("\n\n"),
+  });
+  if (!edit) return { summary: "No change.", changed: [] };
+  const changed: string[] = [];
+  if (edit.site) {
+    const s = edit.site;
+    if (s.theme) {
+      site.theme = { ...site.theme, ...s.theme, colors: { ...site.theme.colors, ...(s.theme.colors || {}) } };
+    }
+    for (const k of ["name", "description", "nav"] as const) if (s[k] !== undefined) site[k] = s[k];
+    if (s.footer) site.footer = { ...site.footer, ...s.footer };
+    if (s.business) site.business = { ...site.business, ...s.business };
+    project.writeJson(project.siteJsonPath, site);
+    changed.push("site.json");
+  }
+  for (const pe of edit.pages || []) {
+    const file = project.pageFile(pe.id);
+    if (!fs.existsSync(file)) continue;
+    const page = project.readJson(file);
+    for (const k of ["title", "description", "sections", "html"] as const) if (pe[k] !== undefined) (page as any)[k] = pe[k];
+    if (pe.pageCss !== undefined) page.pageCss = scopeCss(pe.pageCss, pe.id);
+    project.writeJson(file, page);
+    changed.push(`pages/${pe.id}.json`);
+  }
+  if (changed.length) await saveVersion(project, `Edit: ${edit.summary}`.slice(0, 200));
+  return { summary: edit.summary, changed };
+}

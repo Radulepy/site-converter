@@ -1,0 +1,19 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+const { s } = Astro.props;
+const cols = s.columns || Math.min(4, Math.max(2, (s.images || []).length));
+---
+<Wrap s={s}>
+  <div class="container">
+    <Head s={s} center />
+    <div class="gallery" style={`grid-template-columns:repeat(auto-fit,minmax(min(100%,${cols >= 4 ? 180 : 240}px),1fr))`}>
+      {(s.images || []).map((im: any) => (
+        <figure>
+          <a href={im.src}><img src={im.src} alt={im.alt || ""} loading="lazy" /></a>
+          {im.caption && <figcaption>{im.caption}</figcaption>}
+        </figure>
+      ))}
+    </div>
+  </div>
+</Wrap>

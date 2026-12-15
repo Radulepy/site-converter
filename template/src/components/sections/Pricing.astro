@@ -1,0 +1,31 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+import Buttons from "./Buttons.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}>
+  <div class="container">
+    <Head s={s} center />
+    {s.plans?.length ? (
+      <div class={`grid cols-${Math.min(4, s.plans.length)}`}>
+        {s.plans.map((p: any) => (
+          <div class={`plan ${p.featured ? "featured" : ""}`}>
+            <h3>{p.name}</h3>
+            <p class="price">{p.price}{p.period && <small style="font-size:.9rem;font-weight:400"> / {p.period}</small>}</p>
+            {p.text && <p>{p.text}</p>}
+            {p.features?.length > 0 && <ul>{p.features.map((f: string) => <li>{f}</li>)}</ul>}
+            {p.cta && <Buttons buttons={[p.cta]} />}
+          </div>
+        ))}
+      </div>
+    ) : s.table ? (
+      <div class="table-wrap">
+        <table>
+          {s.table.headers?.length > 0 && <thead><tr>{s.table.headers.map((h: string) => <th scope="col">{h}</th>)}</tr></thead>}
+          <tbody>{(s.table.rows || []).map((r: string[]) => <tr>{r.map((c) => <td set:html={c} />)}</tr>)}</tbody>
+        </table>
+      </div>
+    ) : null}
+  </div>
+</Wrap>

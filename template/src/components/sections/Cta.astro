@@ -1,0 +1,22 @@
+---
+import Wrap from "./Wrap.astro";
+import Buttons from "./Buttons.astro";
+const { s } = Astro.props;
+---
+<Wrap s={{ ...s, background: s.style === "band" ? "primary" : s.background }}>
+  <div class="container">
+    {s.style === "band" ? (
+      <div style="text-align:center">
+        {s.heading && <h2>{s.heading}</h2>}
+        {s.text && <p set:html={s.text} />}
+        <div style="display:flex;justify-content:center"><Buttons buttons={s.buttons} onDark /></div>
+      </div>
+    ) : (
+      <div class="cta-box">
+        {s.heading && <h2>{s.heading}</h2>}
+        {s.text && <p set:html={s.text} />}
+        <Buttons buttons={s.buttons} />
+      </div>
+    )}
+  </div>
+</Wrap>

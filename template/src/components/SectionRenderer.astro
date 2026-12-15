@@ -1,0 +1,28 @@
+---
+import Hero from "./sections/Hero.astro";
+import RichText from "./sections/RichText.astro";
+import Features from "./sections/Features.astro";
+import MediaText from "./sections/MediaText.astro";
+import Gallery from "./sections/Gallery.astro";
+import Cards from "./sections/Cards.astro";
+import Pricing from "./sections/Pricing.astro";
+import Faq from "./sections/Faq.astro";
+import Testimonials from "./sections/Testimonials.astro";
+import Stats from "./sections/Stats.astro";
+import Cta from "./sections/Cta.astro";
+import Contact from "./sections/Contact.astro";
+import MapSection from "./sections/Map.astro";
+import PostList from "./sections/PostList.astro";
+import Html from "./sections/Html.astro";
+const components: Record<string, any> = {
+  hero: Hero, richtext: RichText, features: Features, mediaText: MediaText, gallery: Gallery,
+  cards: Cards, pricing: Pricing, faq: Faq, testimonials: Testimonials, stats: Stats, cta: Cta,
+  contact: Contact, map: MapSection, postList: PostList, html: Html,
+};
+interface Props { sections: any[] }
+const { sections = [] } = Astro.props;
+---
+{sections.map((s) => {
+  const C = components[s.type] || RichText;
+  return <C s={s} />;
+})}

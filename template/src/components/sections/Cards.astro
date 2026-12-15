@@ -1,0 +1,22 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}>
+  <div class="container">
+    <Head s={s} center />
+    <div class={`grid cols-${s.columns || 3}`}>
+      {(s.items || []).map((it: any) => (
+        <article class="card">
+          {it.image && <img src={it.image} alt={it.imageAlt || ""} loading="lazy" />}
+          <div class="card-body">
+            {it.meta && <p class="meta">{it.meta}</p>}
+            <h3>{it.href ? <a class="stretched" href={it.href}>{it.title}</a> : it.title}</h3>
+            {it.text && <p set:html={it.text} />}
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</Wrap>

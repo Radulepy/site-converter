@@ -1,0 +1,10 @@
+---
+import Wrap from "./Wrap.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}>
+  <div class="container map-embed">
+    {s.heading && <h2>{s.heading}</h2>}
+    <iframe src={s.embedUrl} loading="lazy" title={s.title || "Map"} style={`min-height:${s.height || 380}px`} referrerpolicy="no-referrer-when-downgrade"></iframe>
+  </div>
+</Wrap>

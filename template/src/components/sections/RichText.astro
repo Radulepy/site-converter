@@ -1,0 +1,11 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}>
+  <div class={`container ${s.width === "narrow" ? "narrow" : ""}`}>
+    <Head s={s} />
+    <div class={`prose ${s.width === "wide" ? "wide" : ""}`} set:html={s.html} />
+  </div>
+</Wrap>

@@ -1,0 +1,16 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}>
+  <div class="container narrow faq">
+    <Head s={s} />
+    {(s.items || []).map((f: any) => (
+      <details>
+        <summary>{f.q}</summary>
+        <p set:html={f.a} />
+      </details>
+    ))}
+  </div>
+</Wrap>

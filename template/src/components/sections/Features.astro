@@ -1,0 +1,21 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+const { s } = Astro.props;
+const cols = s.columns || Math.min(4, Math.max(2, (s.items || []).length));
+---
+<Wrap s={s}>
+  <div class="container">
+    <Head s={s} center />
+    <div class={`grid cols-${cols}`}>
+      {(s.items || []).map((it: any) => (
+        <div class={`feature ${s.style === "cards" ? "cards" : ""}`}>
+          {it.image && <img src={it.image} alt={it.imageAlt || ""} loading="lazy" style="border-radius:var(--radius);margin-bottom:1rem" />}
+          {it.title && <h3>{it.title}</h3>}
+          {it.text && <p set:html={it.text} />}
+          {it.href && <a href={it.href}>{it.linkLabel || "Read more"} →</a>}
+        </div>
+      ))}
+    </div>
+  </div>
+</Wrap>

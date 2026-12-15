@@ -1,0 +1,32 @@
+---
+import { site } from "../lib/data";
+const year = new Date().getFullYear();
+const f = site.footer || {};
+const credit = site.credit !== false;
+---
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-main">
+      <p class="footer-name">{site.business?.name || site.name}</p>
+      {f.text && <p class="footer-text" set:html={f.text} />}
+      {(site.business?.phone || site.business?.email) && (
+        <p class="footer-contact">
+          {site.business?.phone && <a href={`tel:${site.business.phone.replace(/\s+/g, "")}`}>{site.business.phone}</a>}
+          {site.business?.phone && site.business?.email && " · "}
+          {site.business?.email && <a href={`mailto:${site.business.email}`}>{site.business.email}</a>}
+        </p>
+      )}
+    </div>
+    {f.links?.length > 0 && (
+      <nav class="footer-links" aria-label="Footer">
+        <ul>{f.links.map((l: any) => <li><a href={l.href}>{l.label}</a></li>)}</ul>
+      </nav>
+    )}
+  </div>
+  <div class="container footer-bottom">
+    <p>© {year} {site.business?.name || site.name}</p>
+    {credit && (
+      <p class="sc-credit">Built with {site.generator?.name || "Site Converter"} by <a href={site.generator?.authorUrl || "https://kronweb.ro"} rel="noopener">{site.generator?.author || "KronWeb.ro"}</a></p>
+    )}
+  </div>
+</footer>

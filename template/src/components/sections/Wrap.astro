@@ -1,0 +1,10 @@
+---
+// Common section wrapper: background, spacing, anchor id.
+interface Props { s: any; class?: string }
+const { s, class: extra = "" } = Astro.props;
+const bg = s.background && s.background !== "default" ? `bg-${s.background}` : "";
+const sp = s.spacing ? `spacing-${s.spacing}` : "";
+---
+<section id={s.anchor} class={`section ${bg} ${sp} ${extra}`.trim()}>
+  <slot />
+</section>

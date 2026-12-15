@@ -1,0 +1,44 @@
+---
+import Base from "../layouts/Base.astro";
+import SectionRenderer from "../components/SectionRenderer.astro";
+import { pages, formatDate, normalizePath, type PageData } from "../lib/data";
+
+export function getStaticPaths() {
+  return pages.map((page) => {
+    const p = normalizePath(page.path).replace(/^\/|\/$/g, "");
+    return { params: { slug: p === "" ? undefined : p }, props: { page } };
+  });
+}
+const { page } = Astro.props as { page: PageData };
+---
+<Base page={page}>
+  {page.kind === "post" ? (
+    <>
+    <article class="section">
+      <div class="container narrow">
+        <header class="article-header">
+          <h1>{page.title}</h1>
+          <p class="article-meta">
+            {page.date && <time datetime={page.date}>{formatDate(page.date)}</time>}
+            {page.author && <> · {page.author}</>}
+            {page.categories?.length ? <> · {page.categories.join(", ")}</> : null}
+          </p>
+        </header>
+        {page.image && <img class="article-image" src={page.image} alt="" fetchpriority="high" />}
+        <div class="prose" set:html={page.html} />
+        {page.tags?.length ? <ul class="tags" aria-label="Tags">{page.tags.map((t) => <li>{t}</li>)}</ul> : null}
+      </div>
+    </article>
+    {page.sections?.length ? <SectionRenderer sections={page.sections} /> : null}
+    </>
+  ) : page.sections?.length ? (
+    <SectionRenderer sections={page.sections} />
+  ) : (
+    <section class="section">
+      <div class="container narrow">
+        <h1>{page.title}</h1>
+        <div class="prose" set:html={page.html} />
+      </div>
+    </section>
+  )}
+</Base>

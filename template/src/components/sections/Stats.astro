@@ -1,0 +1,13 @@
+---
+import Wrap from "./Wrap.astro";
+import Head from "./Head.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}>
+  <div class="container">
+    <Head s={s} center />
+    <div class={`grid cols-${Math.min(4, (s.items || []).length || 1)}`}>
+      {(s.items || []).map((it: any) => <div class="stat"><div class="value">{it.value}</div><div>{it.label}</div></div>)}
+    </div>
+  </div>
+</Wrap>

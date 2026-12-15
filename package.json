@@ -1,0 +1,75 @@
+{
+  "name": "site-converter",
+  "version": "0.1.0",
+  "description": "Convert any website (WordPress first) into a fast, responsive, SEO-ready static site with AI. Screenshot-guided rebuild, chat edits, deploy to GitHub Pages or Vercel.",
+  "type": "module",
+  "bin": {
+    "site-converter": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "template",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.10"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node scripts/e2e.mjs",
+    "rename": "node scripts/rename.mjs"
+  },
+  "keywords": [
+    "wordpress-to-static",
+    "wordpress",
+    "static-site",
+    "website-migration",
+    "website-converter",
+    "ai",
+    "llm",
+    "astro",
+    "seo",
+    "cli",
+    "screenshot-to-code",
+    "wix",
+    "squarespace",
+    "lighthouse"
+  ],
+  "author": "KronWeb.ro (https://kronweb.ro)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Radulepy/site-converter.git"
+  },
+  "homepage": "https://github.com/Radulepy/site-converter#readme",
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.121",
+    "@ai-sdk/google": "^4.0.140",
+    "@ai-sdk/openai": "^4.0.135",
+    "@ai-sdk/openai-compatible": "^3.0.106",
+    "@ai-sdk/xai": "^5.0.63",
+    "@clack/prompts": "^1.9.0",
+    "ai": "^7.1.6",
+    "cheerio": "^1.2.0",
+    "commander": "^15.1.0",
+    "fflate": "^0.8.4",
+    "open": "^11.0.4",
+    "picocolors": "^1.1.1",
+    "pixelmatch": "^8.0.0",
+    "playwright-core": "^1.66.0",
+    "pngjs": "^7.0.0",
+    "turndown": "^7.2.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/turndown": "^5.0.6",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

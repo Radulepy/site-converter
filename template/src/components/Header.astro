@@ -1,0 +1,21 @@
+---
+import { site } from "../lib/data";
+const current = Astro.url.pathname;
+const isActive = (href: string) => href === "/" ? current === "/" : current.startsWith(href.replace(/\/?$/, "/"));
+---
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/" aria-label={`${site.name} – home`}>
+      {site.logo ? <img src={site.logo} alt={site.name} height="44" /> : <span class="brand-name">{site.name}</span>}
+    </a>
+    <nav class="nav-desktop" aria-label="Main">
+      <ul>{site.nav.map((l: any) => <li><a href={l.href} aria-current={isActive(l.href) ? "page" : undefined}>{l.label}</a></li>)}</ul>
+    </nav>
+    <details class="nav-mobile">
+      <summary aria-label="Menu"><span class="burger" aria-hidden="true"></span></summary>
+      <nav aria-label="Mobile">
+        <ul>{site.nav.map((l: any) => <li><a href={l.href}>{l.label}</a></li>)}</ul>
+      </nav>
+    </details>
+  </div>
+</header>

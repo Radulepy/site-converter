@@ -1,0 +1,10 @@
+{
+  "id": "home",
+  "path": "/",
+  "kind": "home",
+  "title": "Welcome",
+  "description": "",
+  "sections": [
+    { "type": "hero", "variant": "centered", "heading": "Welcome", "text": "This page will be replaced by your converted content." }
+  ]
+}

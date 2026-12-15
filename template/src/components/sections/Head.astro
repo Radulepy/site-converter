@@ -1,0 +1,12 @@
+---
+interface Props { s: any; center?: boolean }
+const { s, center = false } = Astro.props;
+const centered = s.headAlign ? s.headAlign === "center" : center;
+---
+{(s.eyebrow || s.heading || s.intro) && (
+  <div class={`section-head ${centered ? "center" : ""}`}>
+    {s.eyebrow && <p class="eyebrow">{s.eyebrow}</p>}
+    {s.heading && <h2>{s.heading}</h2>}
+    {s.intro && <p set:html={s.intro} />}
+  </div>
+)}

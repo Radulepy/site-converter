@@ -1,0 +1,16 @@
+---
+import Wrap from "./Wrap.astro";
+import Buttons from "./Buttons.astro";
+const { s } = Astro.props;
+---
+<Wrap s={s}>
+  <div class={`container media-text ${s.imageSide === "right" ? "image-right" : ""}`}>
+    <div class="media">{s.image && <img src={s.image} alt={s.imageAlt || ""} loading="lazy" />}</div>
+    <div class="prose">
+      {s.eyebrow && <p class="eyebrow">{s.eyebrow}</p>}
+      {s.heading && <h2>{s.heading}</h2>}
+      {s.html && <div set:html={s.html} />}
+      <Buttons buttons={s.buttons} />
+    </div>
+  </div>
+</Wrap>
