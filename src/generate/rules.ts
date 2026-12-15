@@ -46,15 +46,22 @@ function sectionsFor(bs: Block[], isFirst: boolean, page: CapturedPage): Section
   if (forms.length) {
     const map = embeds.find((e) => /google\.[a-z.]+\/maps|maps\.google/.test(e.src || ""));
     const h = headings[0];
-    return [{
-      type: "contact", heading: h ? ref(h) : undefined, text: texts.length ? refs(texts) : undefined,
-      form: ref(forms[0]), submitLabel: forms[0].submitLabel, mapEmbed: map?.src,
-    }];
+    return [
+      {
+        type: "contact",
+        heading: h ? ref(h) : undefined,
+        text: texts.length ? refs(texts) : undefined,
+        form: ref(forms[0]),
+        submitLabel: forms[0].submitLabel,
+        mapEmbed: map?.src,
+      },
+    ];
   }
 
   // Hero: text placed ON TOP of a large image/background (cover block), wherever it is in the section
   const inside = (b: Block, r: Block["rect"]) => {
-    const cx = b.rect.x + b.rect.w / 2, cy = b.rect.y + b.rect.h / 2;
+    const cx = b.rect.x + b.rect.w / 2,
+      cy = b.rect.y + b.rect.h / 2;
     return cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h;
   };
   const cover = [...bgs, ...images].find((i) => i.rect.w >= 320 && i.rect.h >= 220 && bs.some((b) => b.tag === "heading" && inside(b, i.rect)));
@@ -66,20 +73,26 @@ function sectionsFor(bs: Block[], isFirst: boolean, page: CapturedPage): Section
     const pageW = 1366;
     const fullWidth = cover.rect.w > pageW * 0.85;
     const hero: SectionSpec = {
-      type: "hero", variant: "cover", heading: ref(h), image: ref(cover),
-      text: on.filter((b) => b.tag === "text").map(ref).join(" ") || undefined,
-      buttons: on.filter((b) => b.tag === "button").slice(0, 2).map((b, i) => ({ label: ref(b), href: ref(b), style: i ? "secondary" : "primary" })),
+      type: "hero",
+      variant: "cover",
+      heading: ref(h),
+      image: ref(cover),
+      text:
+        on
+          .filter((b) => b.tag === "text")
+          .map(ref)
+          .join(" ") || undefined,
+      buttons: on
+        .filter((b) => b.tag === "button")
+        .slice(0, 2)
+        .map((b, i) => ({ label: ref(b), href: ref(b), style: i ? "secondary" : "primary" })),
       align: h.rect.x - cover.rect.x > cover.rect.w * 0.15 ? "center" : "left",
       level: isFirst && !before.some((b) => b.tag === "heading" && b.level === 1) ? 1 : 2,
     };
     if (!fullWidth) (hero as any).boxed = true;
     // parts of one original block sit close together: use tight spacing
     const tight = (xs: SectionSpec[]) => xs.map((x) => ({ ...x, spacing: (x as any).spacing || "sm" }) as SectionSpec);
-    return [
-      ...(before.length ? tight(sectionsFor(before, isFirst, page)) : []),
-      hero,
-      ...(after.length ? tight(sectionsFor(after, false, page)) : []),
-    ];
+    return [...(before.length ? tight(sectionsFor(before, isFirst, page)) : []), hero, ...(after.length ? tight(sectionsFor(after, false, page)) : [])];
   }
 
   // Hero: first visual band with a background / large image and a heading
@@ -87,7 +100,10 @@ function sectionsFor(bs: Block[], isFirst: boolean, page: CapturedPage): Section
   if (big && headings.length && headings.length <= 2 && texts.length <= 3) {
     const h = headings[0];
     out.push({
-      type: "hero", variant: "cover", heading: ref(h), image: ref(big),
+      type: "hero",
+      variant: "cover",
+      heading: ref(h),
+      image: ref(big),
       text: texts.length ? refs(texts.slice(0, 2)) : undefined,
       buttons: buttons.slice(0, 2).map((b, i) => ({ label: ref(b), href: ref(b), style: i ? "secondary" : "primary" })),
       align: h.rect.x + h.rect.w / 2 > 500 && h.rect.x + h.rect.w / 2 < 866 ? "center" : "left",
@@ -108,7 +124,9 @@ function sectionsFor(bs: Block[], isFirst: boolean, page: CapturedPage): Section
       });
       const top = headings.filter((h) => (h.level || 2) <= 2);
       out.push({ type: "features", heading: top[0] ? ref(top[0]) : undefined, columns: Math.min(4, small.length) as any, items });
-      const used = new Set([...small, ...top.slice(0, 1), ...items.map((i) => i.text).filter(Boolean)].map((x: any) => typeof x === "string" ? x.slice(2, -2) : x.id));
+      const used = new Set(
+        [...small, ...top.slice(0, 1), ...items.map((i) => i.text).filter(Boolean)].map((x: any) => (typeof x === "string" ? x.slice(2, -2) : x.id)),
+      );
       const left = images.filter((i) => !items.some((it) => it.image === ref(i)));
       if (left.length >= 2) out.push({ type: "gallery", images: left.map((i) => ({ src: ref(i), alt: i.alt || "" })) });
       const remaining = texts.filter((t) => !used.has(t.id));
@@ -119,7 +137,17 @@ function sectionsFor(bs: Block[], isFirst: boolean, page: CapturedPage): Section
 
   // Gallery: mostly images
   if (images.length >= 2 && texts.length <= 1 && headings.length <= 1) {
-    return [{ type: "gallery", heading: headings[0] ? ref(headings[0]) : undefined, images: images.map((i) => ({ src: ref(i), alt: i.alt || "", caption: captions.find((c) => c.rect.y > i.rect.y && c.rect.y - (i.rect.y + i.rect.h) < 60)?.text })) }];
+    return [
+      {
+        type: "gallery",
+        heading: headings[0] ? ref(headings[0]) : undefined,
+        images: images.map((i) => ({
+          src: ref(i),
+          alt: i.alt || "",
+          caption: captions.find((c) => c.rect.y > i.rect.y && c.rect.y - (i.rect.y + i.rect.h) < 60)?.text,
+        })),
+      },
+    ];
   }
 
   // Media + text: one image beside text
@@ -127,11 +155,17 @@ function sectionsFor(bs: Block[], isFirst: boolean, page: CapturedPage): Section
     const img = images[0];
     const textX = texts[0].rect.x;
     if (Math.abs(img.rect.y - texts[0].rect.y) < 400 && Math.abs(img.rect.x - textX) > 200) {
-      return [{
-        type: "mediaText", heading: headings[0] ? ref(headings[0]) : undefined, html: refs(texts), image: ref(img), imageAlt: img.alt,
-        imageSide: img.rect.x > textX ? "right" : "left",
-        buttons: buttons.slice(0, 2).map((b, i) => ({ label: ref(b), href: ref(b), style: i ? "secondary" : "primary" })),
-      }];
+      return [
+        {
+          type: "mediaText",
+          heading: headings[0] ? ref(headings[0]) : undefined,
+          html: refs(texts),
+          image: ref(img),
+          imageAlt: img.alt,
+          imageSide: img.rect.x > textX ? "right" : "left",
+          buttons: buttons.slice(0, 2).map((b, i) => ({ label: ref(b), href: ref(b), style: i ? "secondary" : "primary" })),
+        },
+      ];
     }
   }
 
@@ -142,9 +176,16 @@ function sectionsFor(bs: Block[], isFirst: boolean, page: CapturedPage): Section
   }
   const flow = bs.filter((b) => ["heading", "text", "list", "quote", "table", "image", "caption", "embed"].includes(b.tag));
   if (flow.length) {
-    const html = flow.map((b) => b.tag === "embed" ? (b.src ? `<iframe src="${b.src}" loading="lazy" title="Embedded content"></iframe>` : "") : ref(b)).join("");
+    const html = flow
+      .map((b) => (b.tag === "embed" ? (b.src ? `<iframe src="${b.src}" loading="lazy" title="Embedded content"></iframe>` : "") : ref(b)))
+      .join("");
     out.push({ type: "richtext", html });
-    if (buttons.length) out.push({ type: "cta", style: "boxed", buttons: buttons.slice(0, 2).map((b, i) => ({ label: ref(b), href: ref(b), style: i ? "secondary" : "primary" })) });
+    if (buttons.length)
+      out.push({
+        type: "cta",
+        style: "boxed",
+        buttons: buttons.slice(0, 2).map((b, i) => ({ label: ref(b), href: ref(b), style: i ? "secondary" : "primary" })),
+      });
   }
   return out;
 }

@@ -29,13 +29,20 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, ms =
         const { done, value } = await reader.read();
         if (done) break;
         size += value.length;
-        if (size > maxBytes) { await reader.cancel().catch(() => {}); throw new Error("response too large"); }
+        if (size > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new Error("response too large");
+        }
         chunks.push(Buffer.from(value));
       }
     }
     const body = Buffer.concat(chunks);
     return {
-      ok: r.ok, status: r.status, url: r.url, headers: r.headers, body,
+      ok: r.ok,
+      status: r.status,
+      url: r.url,
+      headers: r.headers,
+      body,
       text: () => body.toString("utf8"),
       json: () => JSON.parse(body.toString("utf8")),
     };
@@ -60,7 +67,8 @@ export function urlPath(u: string): string {
   return p;
 }
 
-const SKIP_PATH = /\/(wp-admin|wp-login|wp-json|feed|xmlrpc|cart|checkout|my-account|wp-content|wp-includes|cdn-cgi)(\/|$)|\/(tag|author|page)\/|\.(pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?|mp4|mp3|xml|txt|ics)$/i;
+const SKIP_PATH =
+  /\/(wp-admin|wp-login|wp-json|feed|xmlrpc|cart|checkout|my-account|wp-content|wp-includes|cdn-cgi)(\/|$)|\/(tag|author|page)\/|\.(pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?|mp4|mp3|xml|txt|ics)$/i;
 
 export function isCrawlable(u: string, origin: string): boolean {
   try {
@@ -69,12 +77,20 @@ export function isCrawlable(u: string, origin: string): boolean {
     if (url.host.replace(/^www\./, "") !== o.host.replace(/^www\./, "")) return false;
     if (url.search && /[?&](p|page_id|s|replytocom|add-to-cart)=/.test(url.search)) return false;
     return !SKIP_PATH.test(url.pathname);
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 export function pageId(path: string): string {
   if (path === "/") return "home";
-  return path.replace(/^\/|\/$/g, "").replace(/[^a-zA-Z0-9\-_/]+/g, "-").replace(/\//g, "__").slice(0, 80) || "page";
+  return (
+    path
+      .replace(/^\/|\/$/g, "")
+      .replace(/[^a-zA-Z0-9\-_/]+/g, "-")
+      .replace(/\//g, "__")
+      .slice(0, 80) || "page"
+  );
 }
 
 export async function readSitemaps(origin: string, limit = 500): Promise<string[]> {
@@ -83,7 +99,9 @@ export async function readSitemaps(origin: string, limit = 500): Promise<string[
   try {
     const robots = (await fetchWithTimeout(`${origin}/robots.txt`, {}, 10_000)).text();
     for (const m of robots.matchAll(/^sitemap:\s*(\S+)/gim)) queue.push(m[1]);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   queue.push(`${origin}/wp-sitemap.xml`, `${origin}/sitemap_index.xml`, `${origin}/sitemap.xml`);
   const visited = new Set<string>();
   while (queue.length && visited.size < 25 && found.size < limit) {
@@ -101,7 +119,9 @@ export async function readSitemaps(origin: string, limit = 500): Promise<string[
       } else {
         locs.forEach((l) => found.add(l));
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
   return [...found];
 }

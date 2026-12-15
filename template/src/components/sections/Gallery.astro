@@ -1,6 +1,6 @@
 ---
-import Wrap from "./Wrap.astro";
-import Head from "./Head.astro";
+import Wrap from "../parts/Wrap.astro";
+import Head from "../parts/Head.astro";
 const { s } = Astro.props;
 const cols = s.columns || Math.min(4, Math.max(2, (s.images || []).length));
 ---

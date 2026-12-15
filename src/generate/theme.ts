@@ -11,16 +11,31 @@ export function toHex(c?: string): string | undefined {
 
 function rgb(hex: string): [number, number, number] {
   let h = hex.replace("#", "");
-  if (h.length === 3) h = h.split("").map((x) => x + x).join("");
+  if (h.length === 3)
+    h = h
+      .split("")
+      .map((x) => x + x)
+      .join("");
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 export function luminance(hex: string): number {
-  const [r, g, b] = rgb(hex).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+  const [r, g, b] = rgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 export function mix(a: string, b: string, t: number): string {
-  const A = rgb(a), B = rgb(b);
-  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+  const A = rgb(a),
+    B = rgb(b);
+  return (
+    "#" +
+    A.map((v, i) =>
+      Math.round(v + (B[i] - v) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    ).join("")
+  );
 }
 const readableOn = (bg: string) => (luminance(bg) > 0.45 ? "#111111" : "#ffffff");
 
@@ -47,15 +62,18 @@ export function themeFromTokens(t?: DesignTokens) {
   const dark = luminance(bg) < 0.25;
   return {
     colors: {
-      bg, text,
+      bg,
+      text,
       surface: dark ? mix(bg, "#ffffff", 0.06) : mix(bg, text, 0.04),
       muted: mix(text, bg, 0.35),
       primary,
       primaryText: toHex(t?.buttonText) || readableOn(primary),
       accent: link && link !== primary && link !== text ? link : mix(primary, dark ? "#ffffff" : "#000000", 0.2),
       border: mix(bg, text, 0.12),
-      headerBg, headerText: toHex(t?.headerText) || readableOn(headerBg),
-      footerBg, footerText: toHex(t?.footerText) || readableOn(footerBg),
+      headerBg,
+      headerText: toHex(t?.headerText) || readableOn(headerBg),
+      footerBg,
+      footerText: toHex(t?.footerText) || readableOn(footerBg),
     },
     fonts: {
       body: fontStack(t?.bodyFont || ""),

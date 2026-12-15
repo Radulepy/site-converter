@@ -3,8 +3,8 @@ import path from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { launchBrowser } from "../core/browser.js";
 import { downscalePng } from "../core/image.js";
+import { readFromSources, type SourceItem } from "../sources/index.js";
 import { extractPage } from "./extract.js";
-import { readWordPress, type WpItem } from "./wp.js";
 import { isCrawlable, normalizeUrl, pageId, readSitemaps, urlPath } from "./net.js";
 import type { CapturedPage, CapturedSite, PageExtract, Shot } from "./types.js";
 
@@ -30,28 +30,37 @@ iframe[src*="tawk.to"],#tidio-chat,.crisp-client,#hubspot-messages-iframe-contai
 html,body{overflow:visible!important}`;
 
 /** Serialize a function for page.evaluate, with a shim for bundler helpers (esbuild's __name) that don't exist in the browser. */
-export function inBrowser(fn: Function, ...args: unknown[]): string {
+export function inBrowser(fn: (...args: never[]) => unknown, ...args: unknown[]): string {
   return `(() => { const __name = (f) => f; return (${fn.toString()})(...${JSON.stringify(args)}); })()`;
 }
 
 async function preparePage(page: Page) {
   await page.addStyleTag({ content: HIDE_OVERLAYS_CSS }).catch(() => {});
   // scroll through the page to trigger lazy loading, then back to top
-  await page.evaluate(async () => {
-    const step = Math.max(400, innerHeight * 0.8);
-    for (let y = 0; y < document.documentElement.scrollHeight && y < 30000; y += step) {
-      scrollTo(0, y);
-      await new Promise((r) => setTimeout(r, 90));
-    }
-    scrollTo(0, 0);
-    document.querySelectorAll("img[loading=lazy]").forEach((i) => ((i as HTMLImageElement).loading = "eager"));
-  }).catch(() => {});
+  await page
+    .evaluate(async () => {
+      const step = Math.max(400, innerHeight * 0.8);
+      for (let y = 0; y < document.documentElement.scrollHeight && y < 30000; y += step) {
+        scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 90));
+      }
+      scrollTo(0, 0);
+      document.querySelectorAll("img[loading=lazy]").forEach((i) => ((i as HTMLImageElement).loading = "eager"));
+    })
+    .catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
   await page.waitForTimeout(400);
 }
 
 /** Full-page JPEG + AI tiles + small PNG thumbnail for scoring. Exported for reuse when screenshotting the new site. */
-export async function takeShots(page: Page, outDir: string, name: string, vp: { width: number; height: number }, tileHeight: number, maxTiles: number): Promise<Shot> {
+export async function takeShots(
+  page: Page,
+  outDir: string,
+  name: string,
+  vp: { width: number; height: number },
+  tileHeight: number,
+  maxTiles: number,
+): Promise<Shot> {
   fs.mkdirSync(outDir, { recursive: true });
   const docH = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight)).catch(() => vp.height);
   const height = Math.max(vp.height, Math.min(docH, MAX_SHOT_HEIGHT));
@@ -70,7 +79,7 @@ export async function takeShots(page: Page, outDir: string, name: string, vp: { 
   return { full, tiles, width: vp.width, height, thumb };
 }
 
-function classifyKind(path_: string, ex: PageExtract | undefined, wp?: WpItem, pageForPosts?: string): CapturedPage["kind"] {
+function classifyKind(path_: string, ex: PageExtract | undefined, wp?: SourceItem, pageForPosts?: string): CapturedPage["kind"] {
   if (path_ === "/") return "home";
   if (wp?.type === "post" || /\bsingle-post\b/.test(ex?.bodyClass || "")) return "post";
   if ((pageForPosts && path_ === pageForPosts) || /\b(blog|archive|category)\b/.test(ex?.bodyClass || "")) return "archive";
@@ -93,23 +102,33 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
   const origin = new URL(start).origin;
   const shotsDir = path.join(opts.workDir, "shots");
   const site: CapturedSite = {
-    url: start, origin, capturedAt: new Date().toISOString(),
+    url: start,
+    origin,
+    capturedAt: new Date().toISOString(),
     platform: { name: "unknown", evidence: [], wpRest: false },
-    name: "", description: "", lang: "en", nav: [], footer: { text: "", links: [] },
-    pages: [], skipped: [], warnings: [], media: {},
+    name: "",
+    description: "",
+    lang: "en",
+    nav: [],
+    footer: { text: "", links: [] },
+    pages: [],
+    skipped: [],
+    warnings: [],
+    media: {},
   };
 
-  // 1) WordPress REST API (optional, best data)
-  log("Checking for WordPress…");
-  const wp = await readWordPress(origin, opts.maxPages * 3);
-  const wpByPath = new Map<string, WpItem>();
-  if (wp.ok) {
-    site.platform = { name: "WordPress", evidence: ["REST API /wp-json"], wpRest: true };
-    site.name = wp.name || "";
-    site.description = wp.description || "";
-    wp.items.forEach((it) => wpByPath.set(urlPath(it.link), it));
-    site.skipped.push(...wp.skipped);
-    log(`WordPress found: ${wp.items.length} public items${wp.skipped.length ? `, ${wp.skipped.length} private/unreadable skipped` : ""}`);
+  // 1) Platform APIs (WordPress REST, …): exact content, optional
+  log("Checking the platform…");
+  const src = await readFromSources(origin, opts.maxPages * 3);
+  const wp = { ok: !!src, items: src?.items ?? [], pageForPosts: undefined as string | undefined };
+  const wpByPath = new Map<string, SourceItem>();
+  if (src) {
+    site.platform = { name: src.platform, evidence: [`${src.adapter} API`], wpRest: src.adapter === "wordpress" };
+    site.name = src.name || "";
+    site.description = src.description || "";
+    src.items.forEach((it) => wpByPath.set(urlPath(it.link), it));
+    site.skipped.push(...src.skipped);
+    log(`${src.platform} found: ${src.items.length} public items${src.skipped.length ? `, ${src.skipped.length} private/unreadable skipped` : ""}`);
   }
 
   // 2) URL list: home → menu → WordPress pages → sitemap → posts
@@ -143,9 +162,15 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
       const page = await desktop.newPage();
       try {
         const resp = await page.goto(u, { waitUntil: "load", timeout: 45_000 });
-        if (!resp || resp.status() >= 400) { site.skipped.push({ url: u, reason: `HTTP ${resp?.status() ?? "no response"}` }); return null; }
+        if (!resp || resp.status() >= 400) {
+          site.skipped.push({ url: u, reason: `HTTP ${resp?.status() ?? "no response"}` });
+          return null;
+        }
         const finalPath = urlPath(page.url());
-        if (finalPath !== p && ordered.some((o) => urlPath(o) === finalPath)) { site.skipped.push({ url: u, reason: `redirects to ${finalPath}` }); return null; }
+        if (finalPath !== p && ordered.some((o) => urlPath(o) === finalPath)) {
+          site.skipped.push({ url: u, reason: `redirects to ${finalPath}` });
+          return null;
+        }
         await preparePage(page);
         const ex = (await page.evaluate(inBrowser(extractPage, pageIdx))) as unknown as PageExtract;
         const dShot = await takeShots(page, shotsDir, `${id}.desktop`, DESKTOP, 1100, 5);
@@ -155,17 +180,28 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
           await mp.goto(u, { waitUntil: "load", timeout: 45_000 });
           await preparePage(mp);
           mShot = await takeShots(mp, shotsDir, `${id}.mobile`, MOBILE, 1500, 3);
-        } catch (e: any) { site.warnings.push(`Mobile screenshot failed for ${p}: ${e?.message || e}`); }
-        finally { await mp.close(); }
+        } catch (e: any) {
+          site.warnings.push(`Mobile screenshot failed for ${p}: ${e?.message || e}`);
+        } finally {
+          await mp.close();
+        }
         const w = wpByPath.get(p);
         const cp: CapturedPage = {
-          id, url: u, path: p, kind: "page",
-          title: w?.seoTitle && pageIdx === 0 ? w.seoTitle : (w?.title || ex.title.split(/\s[|–—-]\s/)[0] || ex.title),
+          id,
+          url: u,
+          path: p,
+          kind: "page",
+          title: w?.seoTitle && pageIdx === 0 ? w.seoTitle : w?.title || ex.title.split(/\s[|–—-]\s/)[0] || ex.title,
           description: w?.seoDescription || ex.description || "",
           image: w?.featuredImage || w?.ogImage || ex.ogImage,
-          date: w?.date, modified: w?.modified, author: w?.author,
-          categories: w?.categories, tags: w?.tags, excerpt: w?.excerpt,
-          contentHtml: w?.contentHtml, extract: ex,
+          date: w?.date,
+          modified: w?.modified,
+          author: w?.author,
+          categories: w?.categories,
+          tags: w?.tags,
+          excerpt: w?.excerpt,
+          contentHtml: w?.contentHtml,
+          extract: ex,
           shots: { desktop: dShot, mobile: mShot },
         };
         cp.kind = classifyKind(p, ex, w, wp.pageForPosts);
@@ -183,7 +219,11 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
     log("Capturing the homepage…");
     const home = await captureOne(start);
     if (!home) {
-      const why = site.skipped.filter((x) => urlPath(x.url) === "/").map((x) => x.reason).pop() || "unknown error";
+      const why =
+        site.skipped
+          .filter((x) => urlPath(x.url) === "/")
+          .map((x) => x.reason)
+          .pop() || "unknown error";
       throw new Error(`Could not open ${start} (${why}). Check the address and your internet connection.`);
     }
     site.pages.push(home);
@@ -223,7 +263,8 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
     };
     await Promise.all([worker(), worker()]);
     const dropped = ordered.length - 1 - rest.length;
-    if (dropped > 0) site.warnings.push(`${dropped} more pages were found but not captured (limit ${opts.maxPages}). Raise "maxPages" in settings to include them.`);
+    if (dropped > 0)
+      site.warnings.push(`${dropped} more pages were found but not captured (limit ${opts.maxPages}). Raise "maxPages" in settings to include them.`);
   } finally {
     await browser.close();
   }
@@ -235,10 +276,21 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
     if (capturedPaths.has(p) || !isCrawlable(it.link, origin)) continue;
     const id = pageId(p);
     site.pages.push({
-      id, url: it.link, path: p, kind: it.type === "post" ? "post" : "page",
-      title: it.title, description: it.seoDescription || it.excerpt || "", image: it.featuredImage || it.ogImage,
-      date: it.date, modified: it.modified, author: it.author, categories: it.categories, tags: it.tags, excerpt: it.excerpt,
-      contentHtml: it.contentHtml, layoutKey: it.type === "post" ? "post" : "page:default:page",
+      id,
+      url: it.link,
+      path: p,
+      kind: it.type === "post" ? "post" : "page",
+      title: it.title,
+      description: it.seoDescription || it.excerpt || "",
+      image: it.featuredImage || it.ogImage,
+      date: it.date,
+      modified: it.modified,
+      author: it.author,
+      categories: it.categories,
+      tags: it.tags,
+      excerpt: it.excerpt,
+      contentHtml: it.contentHtml,
+      layoutKey: it.type === "post" ? "post" : "page:default:page",
     });
     capturedPaths.add(p);
   }

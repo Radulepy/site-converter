@@ -1,86 +1,90 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { z } from "zod";
 import { BRAND } from "../brand.js";
 
-export type ProviderId = "anthropic" | "openai" | "google" | "xai" | "local" | "mock";
+/** Provider id, e.g. "anthropic" | "openai" | "google" | "xai" | "local" | "mock" (plugins can add more). */
+export type ProviderId = string;
 
-export interface ProviderConfig {
-  model?: string;
-  apiKey?: string;
-  /** For "local": OpenAI-compatible base URL (Ollama: http://localhost:11434/v1, LM Studio: http://localhost:1234/v1) */
-  baseURL?: string;
-  /** Optional price override in USD per million tokens */
-  price?: { input: number; output: number };
-}
+const PriceSchema = z.object({ input: z.number().min(0), output: z.number().min(0) });
 
-export interface Config {
-  provider: ProviderId;
-  providers: Partial<Record<ProviderId, ProviderConfig>>;
+export const ProviderConfigSchema = z.object({
+  model: z.string().optional(),
+  apiKey: z.string().optional(),
+  /** OpenAI-compatible base URL, e.g. Ollama http://localhost:11434/v1, LM Studio http://localhost:1234/v1 */
+  baseURL: z.string().optional(),
+  /** USD per million tokens, overrides the built-in price */
+  price: PriceSchema.optional(),
+});
+export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
+
+export const CONFIG_VERSION = 1;
+
+export const ConfigSchema = z.object({
+  version: z.number().int().default(CONFIG_VERSION),
+  provider: z.string().default("anthropic"),
+  providers: z.record(z.string(), ProviderConfigSchema).default({}),
   /** Max AI spend per site in USD (0 = no cap) */
-  costCapUsd: number;
-  /** Max fix rounds per layout in the compare loop */
-  maxFixRounds: number;
-  /** Max pages to capture */
-  maxPages: number;
-  github?: { token?: string; owner?: string };
-  vercel?: { token?: string; teamId?: string };
-}
+  costCapUsd: z.number().min(0).default(5),
+  /** Max AI fix rounds per page */
+  maxFixRounds: z.number().int().min(0).max(5).default(2),
+  /** Max pages to capture (posts beyond this are still imported from WordPress) */
+  maxPages: z.number().int().min(1).max(2000).default(60),
+  /** Visual match target (%) below which AI fix rounds run */
+  matchTarget: z.number().min(50).max(100).default(88),
+  github: z.object({ token: z.string().optional(), owner: z.string().optional() }).optional(),
+  vercel: z.object({ token: z.string().optional(), teamId: z.string().optional() }).optional(),
+});
+export type Config = z.infer<typeof ConfigSchema>;
 
-export const DEFAULT_CONFIG: Config = {
-  provider: "anthropic",
-  providers: {},
-  costCapUsd: 5,
-  maxFixRounds: 2,
-  maxPages: 60,
-};
+export const DEFAULT_CONFIG: Config = ConfigSchema.parse({});
 
 export function configDir(): string {
-  if (process.env[`${BRAND.envPrefix}_HOME`]) return process.env[`${BRAND.envPrefix}_HOME`]!;
+  const override = process.env[`${BRAND.envPrefix}_HOME`];
+  if (override) return override;
   if (process.platform === "win32") return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), BRAND.configDirName);
   if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", BRAND.configDirName);
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), BRAND.configDirName);
 }
 
-export function configPath(): string {
-  return path.join(configDir(), "config.json");
+export const configPath = () => path.join(configDir(), "config.json");
+export const hasConfig = () => fs.existsSync(configPath());
+
+/** Upgrade older config files here when the format changes (bump CONFIG_VERSION). */
+function migrate(raw: Record<string, unknown>): Record<string, unknown> {
+  return { ...raw, version: CONFIG_VERSION };
 }
 
-export function hasConfig(): boolean {
-  return fs.existsSync(configPath());
-}
-
+/** Load the user config. Invalid fields fall back to defaults instead of crashing. */
 export function loadConfig(): Config {
+  let raw: Record<string, unknown> = {};
   try {
-    const raw = JSON.parse(fs.readFileSync(configPath(), "utf8"));
-    return { ...DEFAULT_CONFIG, ...raw, providers: { ...(raw.providers || {}) } };
+    raw = JSON.parse(fs.readFileSync(configPath(), "utf8"));
   } catch {
-    return structuredClone(DEFAULT_CONFIG);
+    /* first run */
   }
+  const parsed = ConfigSchema.safeParse(migrate(raw));
+  if (parsed.success) return parsed.data;
+  // keep what is valid, drop the rest
+  const cleaned: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const field = (ConfigSchema.shape as Record<string, z.ZodType>)[k];
+    if (field?.safeParse(v).success) cleaned[k] = v;
+  }
+  return ConfigSchema.parse(cleaned);
 }
 
+/** Save with owner-only permissions (contains API keys). */
 export function saveConfig(cfg: Config): void {
   fs.mkdirSync(configDir(), { recursive: true });
   const p = configPath();
-  fs.writeFileSync(p, JSON.stringify(cfg, null, 2), { mode: 0o600 });
-  try { fs.chmodSync(p, 0o600); } catch { /* windows */ }
-}
-
-const ENV_KEYS: Record<ProviderId, string[]> = {
-  anthropic: ["ANTHROPIC_API_KEY"],
-  openai: ["OPENAI_API_KEY"],
-  google: ["GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"],
-  xai: ["XAI_API_KEY"],
-  local: [],
-  mock: [],
-};
-
-/** Key from environment first, then config file. */
-export function resolveApiKey(cfg: Config, id: ProviderId): string | undefined {
-  for (const k of [`${BRAND.envPrefix}_${id.toUpperCase()}_KEY`, ...ENV_KEYS[id]]) {
-    if (process.env[k]) return process.env[k];
+  fs.writeFileSync(p, `${JSON.stringify({ ...cfg, version: CONFIG_VERSION }, null, 2)}\n`, { mode: 0o600 });
+  try {
+    fs.chmodSync(p, 0o600);
+  } catch {
+    /* not supported on Windows */
   }
-  return cfg.providers[id]?.apiKey;
 }
 
 export function maskKey(k?: string): string {

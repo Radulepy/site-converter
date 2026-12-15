@@ -1,9 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
-import os from "node:os";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import { createRequire } from "node:module";
-import { chromium, type Browser } from "playwright-core";
+import os from "node:os";
+import path from "node:path";
+import { type Browser, chromium } from "playwright-core";
 
 const require = createRequire(import.meta.url);
 
@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 function candidatePaths(): string[] {
   const env = process.env;
   if (process.platform === "win32") {
-    const pf = env["PROGRAMFILES"] || "C:\\Program Files";
+    const pf = env.PROGRAMFILES || "C:\\Program Files";
     const pf86 = env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)";
     const local = env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
     return [
@@ -30,7 +30,14 @@ function candidatePaths(): string[] {
       "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
     ];
   }
-  return ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge", "/snap/bin/chromium"];
+  return [
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/microsoft-edge",
+    "/snap/bin/chromium",
+  ];
 }
 
 export function findSystemBrowser(): string | undefined {
@@ -43,7 +50,9 @@ export function findDownloadedChromium(): string | undefined {
   try {
     const p = chromium.executablePath();
     return p && fs.existsSync(p) ? p : undefined;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 export function browserPath(): string | undefined {
@@ -57,10 +66,18 @@ export function browserPath(): string | undefined {
 export function installChromiumInBackground(onLine?: (l: string) => void): Promise<boolean> {
   return new Promise((resolve) => {
     let cli: string;
-    try { cli = path.join(path.dirname(require.resolve("playwright-core/package.json")), "cli.js"); }
-    catch { return resolve(false); }
+    try {
+      cli = path.join(path.dirname(require.resolve("playwright-core/package.json")), "cli.js");
+    } catch {
+      return resolve(false);
+    }
     const child = spawn(process.execPath, [cli, "install", "chromium"], { stdio: ["ignore", "pipe", "pipe"], env: process.env });
-    const handle = (d: Buffer) => d.toString().split(/\r?\n/).filter(Boolean).forEach((l) => onLine?.(l));
+    const handle = (d: Buffer) =>
+      d
+        .toString()
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .forEach((l) => onLine?.(l));
     child.stdout.on("data", handle);
     child.stderr.on("data", handle);
     child.on("close", (code) => resolve(code === 0));
@@ -76,7 +93,9 @@ export async function launchBrowser(): Promise<Browser> {
     headless: true,
     args: [
       ...(process.platform === "linux" && process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-      "--disable-dev-shm-usage", "--hide-scrollbars", "--force-color-profile=srgb",
+      "--disable-dev-shm-usage",
+      "--hide-scrollbars",
+      "--force-color-profile=srgb",
     ],
   });
 }

@@ -6,8 +6,8 @@ Site Converter is a Node.js CLI (TypeScript) that turns an existing website into
 
 | Step | Module | AI? | Notes |
 |---|---|---|---|
-| 1. Settings | `src/commands/setup.ts`, `src/core/config.ts` | – | Provider, model, key (config file `0600` or env vars), cost cap |
-| 2. Capture | `src/capture/*` | – | WordPress REST API (`wp.ts`), sitemaps + links (`net.ts`), Playwright pages (`index.ts`), in-page extractor (`extract.ts`) |
+| 1. Settings | `src/cli/commands/setup.ts`, `src/core/config.ts` (zod-validated) | – | Provider, model, key (config file `0600` or env vars), cost cap |
+| 2. Capture | `src/capture/*`, `src/sources/*` | – | Platform adapters (WordPress REST), sitemaps + links (`net.ts`), Playwright pages (`index.ts`), in-page extractor (`extract.ts`) |
 | 3. Assets | `src/capture/media.ts`, `src/generate/compose.ts` | – | Images → `public/media`, used fonts → `public/fonts` |
 | 4. Analysis | `src/generate/pipeline.ts` | ✓ (1 call) | Brand name, business info, clean nav/footer, theme colours |
 | 5. Page design | `pipeline.ts` + `prompts.ts` + `spec.ts` | ✓ (1 call per key page) | Screenshots + content blocks → section spec with `{{blockId}}` references |
@@ -15,8 +15,36 @@ Site Converter is a Node.js CLI (TypeScript) that turns an existing website into
 | 7. Build | `src/generate/build.ts` | – | `npm install` (background) + `astro build` |
 | 8. Compare & fix | `pipeline.ts`, `src/core/image.ts` | ✓ (capped rounds) | Screenshot new pages, similarity score, AI fix rounds, best version kept |
 | 9. Report | `src/generate/report.ts` | – | `report.html` with scores, warnings, side-by-side screenshots |
-| 10. Review & edit | `src/commands/review.ts`, `src/edit/edit.ts` | ✓ (per edit) | Live-reload preview, chat edits, git-based versions + undo |
-| 11. Deploy | `src/deploy/*` | – | GitHub Pages (repo + Actions + Pages API), Vercel (file upload API), ZIP |
+| 10. Review & edit | `src/cli/commands/review.ts`, `src/edit/edit.ts` | ✓ (per edit) | Live-reload preview, chat edits, git-based versions + undo |
+| 11. Deploy | `src/deploy/targets/*` | – | GitHub Pages (repo + Actions + Pages API), Vercel (file upload API), ZIP |
+
+## Layers
+
+```
+cli/  (terminal UI: commander, @clack/prompts, spinners)
+  │   implements Prompter, renders ConversionEvents
+  ▼
+core/convert.ts  convertSite(options) → events → result         ← also the public API (src/index.ts)
+  │
+  ├─ sources/   SourceAdapter registry   (WordPress REST, …)
+  ├─ capture/   crawler, extractor, screenshots, media
+  ├─ ai/        ProviderDefinition registry + AIClient (cost cap, ledger, JSON validation)
+  ├─ sections/  SectionDefinition registry → zod validation + AI catalog
+  ├─ generate/  pipeline, prompts, rules engine, compose, build, compare, report
+  ├─ edit/      chat edits, versions (git), undo
+  └─ deploy/    DeployTarget registry (GitHub Pages, Vercel, ZIP)
+```
+
+Engine modules never import `cli/`. Interactive needs (tokens, repo names) go through `Prompter`.
+
+## Extension points
+
+| Extension | Interface | Built-ins | Register |
+|---|---|---|---|
+| AI provider | `ProviderDefinition` (`src/ai/types.ts`) | anthropic, openai, google, xai, local, mock | `src/ai/providers/index.ts` or `registerProvider()` |
+| Platform source | `SourceAdapter` (`src/sources/types.ts`) | wordpress | `src/sources/index.ts` or `registerSource()` |
+| Section type | `defineSection()` (`src/sections/define.ts`) + `template/src/components/sections/<Type>.astro` | 15 types | `src/sections/builtin.ts` or `registerSection()` |
+| Deploy target | `DeployTarget` (`src/deploy/types.ts`) | github, vercel, zip | `src/deploy/targets/index.ts` or `registerDeployTarget()` |
 
 ## Key decisions
 

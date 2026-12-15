@@ -12,8 +12,12 @@ async function gh(token: string, method: string, url: string, body?: unknown) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await r.text();
-  let data: any = undefined;
-  try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
+  let data: any;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = text;
+  }
   return { status: r.status, data };
 }
 
@@ -25,7 +29,8 @@ export async function ghCliToken(): Promise<string | undefined> {
 
 export async function githubUser(token: string): Promise<string> {
   const r = await gh(token, "GET", "/user");
-  if (r.status !== 200) throw new Error(`GitHub token rejected (HTTP ${r.status}). Create a token at https://github.com/settings/tokens with the "repo" and "workflow" scopes.`);
+  if (r.status !== 200)
+    throw new Error(`GitHub token rejected (HTTP ${r.status}). Create a token at https://github.com/settings/tokens with the "repo" and "workflow" scopes.`);
   return r.data.login;
 }
 
@@ -72,7 +77,14 @@ jobs:
  * Create (or reuse) a repo, push the project and turn on GitHub Pages (built by GitHub Actions).
  * Returns the expected site URL.
  */
-export async function deployGithub(opts: { project: Project; token: string; repo: string; isPrivate: boolean; customDomain?: string; onStatus?: (m: string) => void }) {
+export async function deployGithub(opts: {
+  project: Project;
+  token: string;
+  repo: string;
+  isPrivate: boolean;
+  customDomain?: string;
+  onStatus?: (m: string) => void;
+}) {
   const { project, token } = opts;
   const log = opts.onStatus || (() => {});
   const owner = await githubUser(token);
@@ -80,7 +92,13 @@ export async function deployGithub(opts: { project: Project; token: string; repo
   let r = await gh(token, "GET", `/repos/${owner}/${opts.repo}`);
   if (r.status === 404) {
     log("Creating repository…");
-    r = await gh(token, "POST", "/user/repos", { name: opts.repo, private: opts.isPrivate, description: "Website generated with Site Converter", has_issues: false, has_wiki: false });
+    r = await gh(token, "POST", "/user/repos", {
+      name: opts.repo,
+      private: opts.isPrivate,
+      description: "Website generated with Site Converter",
+      has_issues: false,
+      has_wiki: false,
+    });
     if (r.status >= 300) throw new Error(`Could not create the repository: ${r.data?.message || r.status}`);
   }
   const userSite = opts.repo.toLowerCase() === `${owner.toLowerCase()}.github.io`;

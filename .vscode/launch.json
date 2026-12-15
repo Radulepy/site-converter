@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "CLI: convert (No AI)",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["tsx", "src/cli/index.ts", "convert", "${input:url}", "--provider", "mock", "--no-open"],
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "CLI: menu",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["tsx", "src/cli/index.ts"],
+      "console": "integratedTerminal"
+    }
+  ],
+  "inputs": [{ "id": "url", "type": "promptString", "description": "Website URL", "default": "http://127.0.0.1:8080/" }]
+}

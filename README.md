@@ -106,15 +106,30 @@ Build with `npm run build`; output is plain static files in `dist/`.
 
 **Can I convert someone else's website?** Only convert sites you own or have permission for. Copying others' design or content may violate copyright.
 
+## Use it as a library
+
+```ts
+import { convertSite, registerDeployTarget } from "site-converter";
+
+const { project, generate } = await convertSite({
+  url: "https://example.com",
+  outDir: "./example-site",
+  onEvent: (e) => e.type === "status" && console.log(e.message),
+});
+console.log(generate?.pages.map((p) => `${p.path}: ${p.desktop}%`));
+```
+
+Extension points (AI providers, platform adapters, section types, deploy targets) are documented in [CONTRIBUTING.md](CONTRIBUTING.md#extending) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Contributing
 
-Issues and pull requests are welcome. Run locally:
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md):
 ```bash
 npm install
-npm run dev -- convert https://example.com --provider mock
-npm run typecheck && npm run build
+npm run dev -- convert https://example.com --provider mock   # no AI, free
+npm run lint && npm run typecheck && npm test
 ```
-Rebranding/forking: the product name lives in one place, `src/brand.ts` (`npm run rename -- new-slug "New Name"`).
+Roadmap and known gaps: [docs/ROADMAP.md](docs/ROADMAP.md). Rebranding/forking: the product name lives in `src/brand.ts` (`npm run rename -- new-slug "New Name"`).
 
 ## License
 

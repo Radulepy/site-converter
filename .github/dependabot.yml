@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      ai-sdk: { patterns: ["ai", "@ai-sdk/*"] }
+      dev: { dependency-type: development }
+  - package-ecosystem: npm
+    directory: /template
+    schedule: { interval: monthly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

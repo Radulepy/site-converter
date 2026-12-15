@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { AIClient, AIImage } from "../ai/client.js";
 import type { Config } from "../core/config.js";
-import type { Project } from "../core/project.js";
 import { git, hasGit } from "../core/exec.js";
-import { AIClient, type AIImage } from "../ai/client.js";
-import { EditSchema, type EditSpec } from "../generate/spec.js";
-import { SYSTEM_EDIT } from "../generate/prompts.js";
+import type { Project } from "../core/project.js";
 import { scopeCss } from "../generate/compose.js";
+import { systemEdit } from "../generate/prompts.js";
+import { EditSchema, type EditSpec } from "../generate/spec.js";
 
 /** Save a version of the site's data (git commit). Works without git too (copies to .site-converter/versions). */
 export async function saveVersion(project: Project, message: string): Promise<void> {
@@ -29,11 +29,21 @@ export async function saveVersion(project: Project, message: string): Promise<vo
 export async function listVersions(project: Project): Promise<{ id: string; message: string }[]> {
   if (fs.existsSync(path.join(project.dir, ".git"))) {
     const r = await git(["log", "--pretty=format:%h\t%s", "-n", "20"], project.dir);
-    return r.output.split("\n").filter(Boolean).map((l) => { const [id, ...m] = l.split("\t"); return { id, message: m.join("\t") }; });
+    return r.output
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => {
+        const [id, ...m] = l.split("\t");
+        return { id, message: m.join("\t") };
+      });
   }
   const dir = path.join(project.work, "versions");
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).sort().reverse().map((id) => ({ id, message: fs.readFileSync(path.join(dir, id, "message.txt"), "utf8") }));
+  return fs
+    .readdirSync(dir)
+    .sort()
+    .reverse()
+    .map((id) => ({ id, message: fs.readFileSync(path.join(dir, id, "message.txt"), "utf8") }));
 }
 
 /** Undo the last edit by restoring the previous version of src/ and public/. */
@@ -55,10 +65,12 @@ export async function undoLast(project: Project): Promise<string | null> {
 function pickPages(project: Project, instruction: string, focusPath?: string): any[] {
   const pages = project.pages();
   const text = instruction.toLowerCase();
-  const picked = pages.filter((p) =>
-    (focusPath && p.path === focusPath) ||
-    (p.path !== "/" && text.includes(p.path.replace(/\//g, " ").trim().toLowerCase())) ||
-    (p.title && text.includes(String(p.title).toLowerCase())));
+  const picked = pages.filter(
+    (p) =>
+      (focusPath && p.path === focusPath) ||
+      (p.path !== "/" && text.includes(p.path.replace(/\//g, " ").trim().toLowerCase())) ||
+      (p.title && text.includes(String(p.title).toLowerCase())),
+  );
   if (!picked.length) {
     const home = pages.find((p) => p.path === "/");
     if (home && !/\b(all pages|every page|header|footer|menu|colou?r|font|logo)\b/.test(text)) picked.push(home);
@@ -67,16 +79,30 @@ function pickPages(project: Project, instruction: string, focusPath?: string): a
 }
 
 /** Apply an AI edit. Returns the summary and the list of changed files. */
-export async function applyEdit(opts: { project: Project; cfg: Config; ai: AIClient; instruction: string; focusPath?: string; screenshot?: string }): Promise<{ summary: string; changed: string[] }> {
+export async function applyEdit(opts: {
+  project: Project;
+  cfg: Config;
+  ai: AIClient;
+  instruction: string;
+  focusPath?: string;
+  screenshot?: string;
+}): Promise<{ summary: string; changed: string[] }> {
   const { project, ai } = opts;
-  if (ai.isMock) throw new Error("Editing with chat needs an AI provider. Run `site-converter setup` and choose Claude, OpenAI, Gemini, Grok or a local model.");
+  if (ai.isMock)
+    throw new Error("Editing with chat needs an AI provider. Run `site-converter setup` and choose Claude, OpenAI, Gemini, Grok or a local model.");
   const site = project.site<any>();
   const pages = pickPages(project, opts.instruction, opts.focusPath);
   const all = project.pages().map((p) => ({ id: p.id, path: p.path, title: p.title, kind: p.kind, sections: (p.sections || []).map((s: any) => s.type) }));
   const images: AIImage[] = [];
-  if (opts.screenshot && fs.existsSync(opts.screenshot)) images.push({ data: fs.readFileSync(opts.screenshot), mediaType: "image/jpeg", width: 1366, height: 1100, label: "Current page (top)" });
+  if (opts.screenshot && fs.existsSync(opts.screenshot))
+    images.push({ data: fs.readFileSync(opts.screenshot), mediaType: "image/jpeg", width: 1366, height: 1100, label: "Current page (top)" });
   const edit = await ai.json<EditSpec>({
-    task: "edit", system: SYSTEM_EDIT, schema: EditSchema, logDir: path.join(project.work, "ai-log"), maxOutputTokens: 10000, images,
+    task: "edit",
+    system: systemEdit(),
+    schema: EditSchema,
+    logDir: path.join(project.work, "ai-log"),
+    maxOutputTokens: 10000,
+    images,
     text: [
       `Owner's request: """${opts.instruction}"""`,
       `site.json (global): ${JSON.stringify({ name: site.name, description: site.description, nav: site.nav, footer: site.footer, business: site.business, theme: site.theme })}`,

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execSync } from "node:child_process";
 /**
  * Build a portable, double-clickable bundle for the current (or given) platform:
  *   release/site-converter-<os>-<arch>/
@@ -12,18 +13,27 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-const args = Object.fromEntries(process.argv.slice(2).join(" ").split("--").filter(Boolean).map((a) => a.trim().split(/\s+/)));
+const args = Object.fromEntries(
+  process.argv
+    .slice(2)
+    .join(" ")
+    .split("--")
+    .filter(Boolean)
+    .map((a) => a.trim().split(/\s+/)),
+);
 const os = args.os || { win32: "win", darwin: "mac", linux: "linux" }[process.platform];
 const arch = args.arch || process.arch;
 const NODE_VERSION = process.env.BUNDLE_NODE_VERSION || "22.23.5";
 const name = `${pkg.name}-${pkg.version}-${os}-${arch}`;
 const out = path.join(root, "release", name);
-const sh = (cmd, cwd = root) => { console.log("$", cmd); execSync(cmd, { cwd, stdio: "inherit" }); };
+const sh = (cmd, cwd = root) => {
+  console.log("$", cmd);
+  execSync(cmd, { cwd, stdio: "inherit" });
+};
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, "app"), { recursive: true });
@@ -32,7 +42,8 @@ fs.mkdirSync(path.join(out, "app"), { recursive: true });
 if (!fs.existsSync(path.join(root, "dist", "cli.js"))) sh("npm run build");
 for (const f of ["dist", "template", "package.json", "package-lock.json", "README.md", "LICENSE"]) {
   const src = path.join(root, f);
-  if (fs.existsSync(src)) fs.cpSync(src, path.join(out, "app", f), { recursive: true, filter: (p) => !/node_modules|[\\/]\.astro|[\\/]dist[\\/].*\.map$/.test(p.slice(src.length)) });
+  if (fs.existsSync(src))
+    fs.cpSync(src, path.join(out, "app", f), { recursive: true, filter: (p) => !/node_modules|[\\/]\.astro|[\\/]dist[\\/].*\.map$/.test(p.slice(src.length)) });
 }
 sh("npm ci --omit=dev --no-audit --no-fund --ignore-scripts", path.join(out, "app"));
 
@@ -67,15 +78,22 @@ if (os === "win") {
     fs.writeFileSync(path.join(out, "Site Converter.command"), `#!/bin/sh\ncd "$(dirname "$0")"\n./${pkg.name}\n`, { mode: 0o755 });
   }
 }
-fs.writeFileSync(path.join(out, "START HERE.txt"), [
-  `${pkg.name} ${pkg.version}`,
-  "",
-  os === "win" ? 'Double-click "Site Converter.cmd" to start.' : os === "mac" ? 'Double-click "Site Converter.command" to start (first time: right-click → Open, because the app is not signed yet).' : "Run ./site-converter in a terminal.",
-  "",
-  "Command line: site-converter convert https://your-site.com",
-  "Docs: https://github.com/Radulepy/site-converter",
-  "",
-].join("\n"));
+fs.writeFileSync(
+  path.join(out, "START HERE.txt"),
+  [
+    `${pkg.name} ${pkg.version}`,
+    "",
+    os === "win"
+      ? 'Double-click "Site Converter.cmd" to start.'
+      : os === "mac"
+        ? 'Double-click "Site Converter.command" to start (first time: right-click → Open, because the app is not signed yet).'
+        : "Run ./site-converter in a terminal.",
+    "",
+    "Command line: site-converter convert https://your-site.com",
+    "Docs: https://github.com/Radulepy/site-converter",
+    "",
+  ].join("\n"),
+);
 
 // 4) archive
 const final = path.join(root, "release", `${name}.${os === "win" ? "zip" : "tar.gz"}`);

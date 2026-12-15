@@ -1,24 +1,8 @@
+import type { SourceItem } from "../sources/types.js";
 import { fetchWithTimeout } from "./net.js";
 
-export interface WpItem {
-  type: string;
-  id: number;
-  link: string;
-  slug: string;
-  title: string;
-  date?: string;
-  modified?: string;
-  contentHtml: string;
-  excerpt?: string;
-  featuredImage?: string;
-  author?: string;
-  categories: string[];
-  tags: string[];
-  seoTitle?: string;
-  seoDescription?: string;
-  ogImage?: string;
-  status?: string;
-}
+/** @deprecated use SourceItem */
+export type WpItem = SourceItem & { status?: string };
 
 export interface WpResult {
   ok: boolean;
@@ -32,17 +16,66 @@ export interface WpResult {
 
 /** Post types that never contain public website pages, or contain private data. */
 const DENY_TYPES = new Set([
-  "attachment", "nav_menu_item", "wp_block", "wp_template", "wp_template_part", "wp_navigation", "wp_global_styles",
-  "wp_font_family", "wp_font_face", "feedback", "jetpack_form", "flamingo_inbound", "flamingo_contact", "wpcf7_contact_form",
-  "elementor_library", "e-landing-page", "elementor_snippet", "et_pb_layout", "oembed_cache", "user_request", "customize_changeset",
-  "shop_order", "shop_coupon", "shop_order_refund", "product_variation", "wpforms", "wpforms_entries", "acf-field-group", "acf-field",
+  "attachment",
+  "nav_menu_item",
+  "wp_block",
+  "wp_template",
+  "wp_template_part",
+  "wp_navigation",
+  "wp_global_styles",
+  "wp_font_family",
+  "wp_font_face",
+  "feedback",
+  "jetpack_form",
+  "flamingo_inbound",
+  "flamingo_contact",
+  "wpcf7_contact_form",
+  "elementor_library",
+  "e-landing-page",
+  "elementor_snippet",
+  "et_pb_layout",
+  "oembed_cache",
+  "user_request",
+  "customize_changeset",
+  "shop_order",
+  "shop_coupon",
+  "shop_order_refund",
+  "product_variation",
+  "wpforms",
+  "wpforms_entries",
+  "acf-field-group",
+  "acf-field",
 ]);
 
-const decode = (s: string) => s
-  .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
-  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-  .replace(/&(amp|quot|apos|lt|gt|nbsp|hellip|ndash|mdash|rsquo|lsquo|rdquo|ldquo);/g, (_, e) => ({ amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", hellip: "…", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" } as any)[e]);
-const stripTags = (s: string) => decode(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const decode = (s: string) =>
+  s
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(
+      /&(amp|quot|apos|lt|gt|nbsp|hellip|ndash|mdash|rsquo|lsquo|rdquo|ldquo);/g,
+      (_, e) =>
+        (
+          ({
+            amp: "&",
+            quot: '"',
+            apos: "'",
+            lt: "<",
+            gt: ">",
+            nbsp: " ",
+            hellip: "…",
+            ndash: "–",
+            mdash: "—",
+            rsquo: "’",
+            lsquo: "‘",
+            rdquo: "”",
+            ldquo: "“",
+          }) as any
+        )[e],
+    );
+const stripTags = (s: string) =>
+  decode(s.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
 
 async function getJson(url: string): Promise<{ status: number; data?: any; totalPages?: number }> {
   try {
@@ -50,7 +83,7 @@ async function getJson(url: string): Promise<{ status: number; data?: any; total
     if (!r.ok) return { status: r.status };
     const data = r.json();
     return { status: r.status, data, totalPages: Number(r.headers.get("x-wp-totalpages") || "1") };
-  } catch (e: any) {
+  } catch (_e: any) {
     return { status: 0 };
   }
 }
@@ -66,7 +99,11 @@ export async function detectWpRest(origin: string): Promise<{ api?: string; name
 }
 
 const sameHost = (a: string, b: string) => {
-  try { return new URL(a).host.replace(/^www\./, "") === new URL(b).host.replace(/^www\./, ""); } catch { return false; }
+  try {
+    return new URL(a).host.replace(/^www\./, "") === new URL(b).host.replace(/^www\./, "");
+  } catch {
+    return false;
+  }
 };
 
 const route = (api: string, path: string, query = "") =>

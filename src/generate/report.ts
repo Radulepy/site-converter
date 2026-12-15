@@ -20,11 +20,21 @@ export function writeReport(project: Project, site: CapturedSite, res: GenerateR
     const f = path.join(project.work, folder, `${id}.${kind}.jpg`);
     return fs.existsSync(f) ? rel(f) : null;
   };
-  const rows = res.pages.map((p) => `<tr><td><code>${escapeHtml(p.path)}</code></td><td>${p.mode}</td><td>${p.desktop ?? "–"}${p.desktop != null ? "%" : ""}</td><td>${p.mobile ?? "–"}${p.mobile != null ? "%" : ""}</td><td>${p.contentKept ?? "–"}${p.contentKept != null ? "%" : ""}</td><td>${p.rounds}</td><td>${p.notes.map(escapeHtml).join("<br>")}</td></tr>`).join("");
-  const compares = visual.map((p) => {
-    const a = shot(p.id, "desktop", "shots"), b = shot(p.id, "desktop", "shots-new");
-    return a && b ? `<h3>${escapeHtml(p.path)} · desktop match ${p.desktop ?? "?"}%</h3><div class="pair"><figure><img src="${a}" loading="lazy"><figcaption>Original</figcaption></figure><figure><img src="${b}" loading="lazy"><figcaption>New</figcaption></figure></div>` : "";
-  }).join("");
+  const rows = res.pages
+    .map(
+      (p) =>
+        `<tr><td><code>${escapeHtml(p.path)}</code></td><td>${p.mode}</td><td>${p.desktop ?? "–"}${p.desktop != null ? "%" : ""}</td><td>${p.mobile ?? "–"}${p.mobile != null ? "%" : ""}</td><td>${p.contentKept ?? "–"}${p.contentKept != null ? "%" : ""}</td><td>${p.rounds}</td><td>${p.notes.map(escapeHtml).join("<br>")}</td></tr>`,
+    )
+    .join("");
+  const compares = visual
+    .map((p) => {
+      const a = shot(p.id, "desktop", "shots"),
+        b = shot(p.id, "desktop", "shots-new");
+      return a && b
+        ? `<h3>${escapeHtml(p.path)} · desktop match ${p.desktop ?? "?"}%</h3><div class="pair"><figure><img src="${a}" loading="lazy"><figcaption>Original</figcaption></figure><figure><img src="${b}" loading="lazy"><figcaption>New</figcaption></figure></div>`
+        : "";
+    })
+    .join("");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conversion report</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;margin:0;color:#1c1917;background:#fafaf9}main{max-width:1200px;margin:auto;padding:2rem}h1{margin:.2rem 0}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #e7e5e4;padding:.5rem;text-align:left;vertical-align:top;font-size:.9rem}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin:1.5rem 0}.card{background:#fff;border:1px solid #e7e5e4;border-radius:10px;padding:1rem}.card b{display:block;font-size:1.6rem}

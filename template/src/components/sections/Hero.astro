@@ -1,5 +1,5 @@
 ---
-import Buttons from "./Buttons.astro";
+import Buttons from "../parts/Buttons.astro";
 const { s } = Astro.props;
 const variant = s.variant || (s.image ? "cover" : "centered");
 const align = s.align || (variant === "split" ? "left" : "center");

@@ -1,0 +1,25 @@
+name: Bug report
+description: Something went wrong while converting, editing or deploying
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: { label: Version, description: "Output of `site-converter --version`" }
+    validations: { required: true }
+  - type: dropdown
+    id: os
+    attributes: { label: Operating system, options: [Windows, macOS, Linux] }
+    validations: { required: true }
+  - type: input
+    id: provider
+    attributes: { label: AI provider and model, placeholder: "anthropic / claude-sonnet-5-5" }
+  - type: input
+    id: platform
+    attributes: { label: Source site platform, placeholder: "WordPress + Elementor" }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "Steps, expected vs actual. Attach .site-converter/report.html or screenshots if you can (remove private data)." }
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes: { label: Terminal output, render: text }

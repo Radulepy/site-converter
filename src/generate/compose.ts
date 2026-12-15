@@ -1,24 +1,33 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Block, CapturedPage, CapturedSite } from "../capture/types.js";
-import { downloadAssets } from "../capture/media.js";
 import { BRAND } from "../brand.js";
+import { downloadAssets } from "../capture/media.js";
+import type { Block, CapturedPage, CapturedSite } from "../capture/types.js";
 import type { Project } from "../core/project.js";
 import { cleanHtml, escapeHtml, makeRewriter, resolveRefs } from "./content.js";
-import { primaryFamily, type Theme } from "./theme.js";
 import type { Analysis, PageSpec } from "./spec.js";
+import { primaryFamily, type Theme } from "./theme.js";
 
 /** Collect every asset URL the new site needs. */
 function assetUrls(site: CapturedSite): string[] {
   const urls = new Set<string>();
-  const add = (u?: string) => { if (u && /^https?:\/\//.test(u)) urls.add(u); };
-  add(site.logo); add(site.favicon);
+  const add = (u?: string) => {
+    if (u && /^https?:\/\//.test(u)) urls.add(u);
+  };
+  add(site.logo);
+  add(site.favicon);
   for (const p of site.pages) {
     add(p.image);
-    p.extract?.blocks.forEach((b) => { if (b.tag === "image" || b.tag === "bg") add(b.src); });
+    p.extract?.blocks.forEach((b) => {
+      if (b.tag === "image" || b.tag === "bg") add(b.src);
+    });
     for (const m of (p.contentHtml || "").matchAll(/<img[^>]+?(?:src|data-src)="([^"]+)"/g)) add(new URL(m[1].replace(/&amp;/g, "&"), site.origin).href);
     for (const m of (p.contentHtml || "").matchAll(/srcset="([^"]+)"/g)) {
-      const best = m[1].split(",").map((s) => s.trim().split(/\s+/)).map(([u, w]) => ({ u, w: parseInt(w) || 0 })).sort((a, b) => b.w - a.w)[0];
+      const best = m[1]
+        .split(",")
+        .map((s) => s.trim().split(/\s+/))
+        .map(([u, w]) => ({ u, w: parseInt(w, 10) || 0 }))
+        .sort((a, b) => b.w - a.w)[0];
       if (best?.u) add(new URL(best.u.replace(/&amp;/g, "&"), site.origin).href);
     }
   }
@@ -30,11 +39,24 @@ export async function downloadSiteAssets(site: CapturedSite, project: Project, o
   // fonts: only the families actually used for body/headings
   const used = new Set([primaryFamily(site.tokens?.bodyFont || ""), primaryFamily(site.tokens?.headingFont || "")].filter(Boolean));
   const faces = (site.tokens?.fontFaces || []).filter((f) => used.has(f.family)).slice(0, 8);
-  const fonts = await downloadAssets(faces.map((f) => f.src), project.publicDir, "fonts", (d, t) => onProgress?.(`Downloading fonts ${d}/${t}`));
+  const fonts = await downloadAssets(
+    faces.map((f) => f.src),
+    project.publicDir,
+    "fonts",
+    (d, t) => onProgress?.(`Downloading fonts ${d}/${t}`),
+  );
   site.media = { ...media.map, ...fonts.map };
   const failed = [...media.failed, ...fonts.failed];
   if (failed.length) site.warnings.push(`${failed.length} images/fonts could not be downloaded (they keep pointing to the old site).`);
-  const fontFaces = faces.filter((f) => fonts.map[f.src]).map((f) => ({ family: f.family, src: fonts.map[f.src], weight: f.weight, style: f.style, format: f.format?.includes("woff2") ? "woff2" : f.format || "woff2" }));
+  const fontFaces = faces
+    .filter((f) => fonts.map[f.src])
+    .map((f) => ({
+      family: f.family,
+      src: fonts.map[f.src],
+      weight: f.weight,
+      style: f.style,
+      format: f.format?.includes("woff2") ? "woff2" : f.format || "woff2",
+    }));
   fs.writeFileSync(project.capturePath, JSON.stringify(site, null, 2));
   return { fontFaces, failed };
 }
@@ -55,7 +77,9 @@ export function buildSiteJson(site: CapturedSite, theme: Theme, analysis: Analys
     business: {
       type: analysis?.business?.type || "Organization",
       name: analysis?.business?.name || analysis?.siteName || site.name,
-      phone: analysis?.business?.phone || "", email: analysis?.business?.email || "", address: analysis?.business?.address || "",
+      phone: analysis?.business?.phone || "",
+      email: analysis?.business?.email || "",
+      address: analysis?.business?.address || "",
     },
     theme,
     forms: { endpoint: "", provider: "" },
@@ -89,18 +113,22 @@ export function pageJsonFromContent(site: CapturedSite, page: CapturedPage) {
   if (page.kind === "archive") {
     // blog index: the page's own intro text (if any) + an automatic list of posts; never the rendered post feed
     const html = cleanHtml(page.contentHtml || "", rw);
-    return baseJson(site, page, rw, { sections: [
-      { type: "hero", variant: "simple", heading: page.title, align: "left", spacing: "sm" },
-      ...(html.replace(/<[^>]+>/g, "").trim().length > 40 ? [{ type: "richtext", html }] : []),
-      { type: "postList", columns: 3 },
-    ] });
+    return baseJson(site, page, rw, {
+      sections: [
+        { type: "hero", variant: "simple", heading: page.title, align: "left", spacing: "sm" },
+        ...(html.replace(/<[^>]+>/g, "").trim().length > 40 ? [{ type: "richtext", html }] : []),
+        { type: "postList", columns: 3 },
+      ],
+    });
   }
   const html = cleanHtml(page.contentHtml || page.extract?.mainHtml || "", rw);
   if (page.kind === "post") return baseJson(site, page, rw, { html });
-  return baseJson(site, page, rw, { sections: [
-    { type: "hero", variant: "simple", heading: page.title, align: "left", spacing: "sm" },
-    { type: "richtext", html, width: "normal" },
-  ] });
+  return baseJson(site, page, rw, {
+    sections: [
+      { type: "hero", variant: "simple", heading: page.title, align: "left", spacing: "sm" },
+      { type: "richtext", html, width: "normal" },
+    ],
+  });
 }
 
 function baseJson(site: CapturedSite, page: CapturedPage, rw: ReturnType<typeof makeRewriter>, extra: Record<string, unknown>) {
@@ -109,7 +137,7 @@ function baseJson(site: CapturedSite, page: CapturedPage, rw: ReturnType<typeof 
     id: page.id,
     path: page.path,
     kind,
-    title: page.kind === "home" ? (page.title || site.name) : page.title,
+    title: page.kind === "home" ? page.title || site.name : page.title,
     description: (page.description || "").slice(0, 300),
     image: page.image ? rw.media(page.image) : null,
     ...(page.date ? { date: page.date } : {}),
@@ -127,12 +155,18 @@ function baseJson(site: CapturedSite, page: CapturedPage, rw: ReturnType<typeof 
 export function scopeCss(css: string | undefined, pageId: string): string | undefined {
   if (!css?.trim()) return undefined;
   const scope = `.page-${pageId}`;
-  return css.replace(/(^|})\s*([^{}@]+)\{/g, (_, close, sel) =>
-    `${close}${sel.split(",").map((s: string) => {
-      const t = s.trim();
-      if (!t || t.startsWith(scope) || /^(html|:root)/.test(t)) return t;
-      return t.startsWith("body") ? t.replace(/^body/, `body${scope}`) : `${scope} ${t}`;
-    }).join(",")}{`);
+  return css.replace(
+    /(^|})\s*([^{}@]+)\{/g,
+    (_, close, sel) =>
+      `${close}${sel
+        .split(",")
+        .map((s: string) => {
+          const t = s.trim();
+          if (!t || t.startsWith(scope) || /^(html|:root)/.test(t)) return t;
+          return t.startsWith("body") ? t.replace(/^body/, `body${scope}`) : `${scope} ${t}`;
+        })
+        .join(",")}{`,
+  );
 }
 
 export function writeProjectData(project: Project, siteJson: unknown, pages: any[]) {

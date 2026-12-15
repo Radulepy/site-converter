@@ -1,20 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
+import { type AIClient, type AIImage, CostCapError, estimateImageTokens } from "../ai/client.js";
+import { DESKTOP, inBrowser, MOBILE, takeShots } from "../capture/index.js";
 import type { CapturedPage, CapturedSite, Shot } from "../capture/types.js";
-import { takeShots, DESKTOP, MOBILE, inBrowser } from "../capture/index.js";
 import { launchBrowser } from "../core/browser.js";
-import { similarity } from "../core/image.js";
 import type { Config } from "../core/config.js";
+import { similarity } from "../core/image.js";
 import type { Project } from "../core/project.js";
-import { AIClient, CostCapError, estimateImageTokens, type AIImage } from "../ai/client.js";
-import { AnalysisSchema, FixSchema, PageSpecSchema, type Analysis, type PageSpec } from "./spec.js";
-import { SYSTEM_ANALYZE, SYSTEM_FIX, SYSTEM_PAGE } from "./prompts.js";
-import { rulesSpec } from "./rules.js";
-import { themeFromTokens, type Theme } from "./theme.js";
+import { buildSite, type PreviewServer, startPreview } from "./build.js";
 import { buildSiteJson, downloadSiteAssets, pageJsonFromContent, pageJsonFromSpec, writeProjectData } from "./compose.js";
-import { buildSite, startPreview, type PreviewServer } from "./build.js";
+import { systemAnalyze, systemFix, systemPage } from "./prompts.js";
+import { rulesSpec } from "./rules.js";
+import { type Analysis, AnalysisSchema, FixSchema, type PageSpec, PageSpecSchema } from "./spec.js";
+import { type Theme, themeFromTokens } from "./theme.js";
 
-export const MATCH_TARGET = Number(process.env.SITE_CONVERTER_MATCH_TARGET || 88);
+/** Visual match (%) below which AI fix rounds run. Config `matchTarget`, env SITE_CONVERTER_MATCH_TARGET overrides (tests). */
+const matchTarget = (cfg: Config) => Number(process.env.SITE_CONVERTER_MATCH_TARGET || cfg.matchTarget || 88);
 const MAX_AI_PAGES = 8;
 
 export interface PageResult {
@@ -46,8 +47,11 @@ export function planVisualPages(site: CapturedSite): CapturedPage[] {
   for (const p of withShots) {
     const needs = p.kind === "home" || p.kind === "contact" || !p.contentHtml || (p.layoutKey || "").startsWith("unique:");
     if (!needs || p.kind === "post" || p.kind === "archive") continue;
-    const key = p.contentHtml ? p.id : (p.layoutKey || p.id);
-    if (p.contentHtml || !groups.has(key) || p.kind === "home") { visual.push(p); groups.add(key); }
+    const key = p.contentHtml ? p.id : p.layoutKey || p.id;
+    if (p.contentHtml || !groups.has(key) || p.kind === "home") {
+      visual.push(p);
+      groups.add(key);
+    }
   }
   return visual;
 }
@@ -69,31 +73,53 @@ export function estimateCost(site: CapturedSite, ai: AIClient, maxFixRounds: num
   return { aiPages: aiPages.length, otherPages: site.pages.length - aiPages.length, inputTokens: input, outputTokens: output, usd: ai.usdFor(input, output) };
 }
 
-const readImg = (file: string, width: number, height: number, label?: string): AIImage => ({ data: fs.readFileSync(file), mediaType: "image/jpeg", width, height, label });
+const readImg = (file: string, width: number, height: number, label?: string): AIImage => ({
+  data: fs.readFileSync(file),
+  mediaType: "image/jpeg",
+  width,
+  height,
+  label,
+});
 
 function tileImages(shot: Shot | undefined, tileH: number, label: string, max = 6): AIImage[] {
   if (!shot) return [];
-  return shot.tiles.slice(0, max).map((t, i) => readImg(t, shot.width, Math.min(tileH, shot.height - i * tileH), `${label} — slice ${i + 1}/${shot.tiles.length} (y=${i * tileH}px)`));
+  return shot.tiles
+    .slice(0, max)
+    .map((t, i) => readImg(t, shot.width, Math.min(tileH, shot.height - i * tileH), `${label} — slice ${i + 1}/${shot.tiles.length} (y=${i * tileH}px)`));
 }
 
 function blocksSummary(p: CapturedPage): string {
   const lines = (p.extract?.blocks || []).map((b) => {
     const pos = `@${b.rect.x},${b.rect.y} ${b.rect.w}x${b.rect.h}`;
-    const what = b.tag === "image" || b.tag === "bg" ? `${b.tag} ${path.basename(b.src || "").slice(0, 60)}${b.alt ? ` alt="${b.alt.slice(0, 60)}"` : ""}`
-      : b.tag === "form" ? `form fields=[${(b.fields || []).map((f) => `${f.label || f.name}:${f.type}`).join(", ")}] submit="${b.submitLabel || ""}"`
-      : b.tag === "button" ? `button "${b.text}" → ${b.href || ""}`
-      : b.tag === "embed" ? `embed ${b.src}`
-      : `${b.tag}${b.level ? " h" + b.level : ""} "${(b.text || "").slice(0, 180)}${(b.text || "").length > 180 ? "…" : ""}"`;
+    const what =
+      b.tag === "image" || b.tag === "bg"
+        ? `${b.tag} ${path.basename(b.src || "").slice(0, 60)}${b.alt ? ` alt="${b.alt.slice(0, 60)}"` : ""}`
+        : b.tag === "form"
+          ? `form fields=[${(b.fields || []).map((f) => `${f.label || f.name}:${f.type}`).join(", ")}] submit="${b.submitLabel || ""}"`
+          : b.tag === "button"
+            ? `button "${b.text}" → ${b.href || ""}`
+            : b.tag === "embed"
+              ? `embed ${b.src}`
+              : `${b.tag}${b.level ? " h" + b.level : ""} "${(b.text || "").slice(0, 180)}${(b.text || "").length > 180 ? "…" : ""}"`;
     return `${b.id} | s${b.section} | ${what} | ${pos}`;
   });
   return lines.join("\n");
 }
 
 function themeVars(theme: Theme): string {
-  return JSON.stringify({ colors: theme.colors, fonts: { body: theme.fonts.body, heading: theme.fonts.heading }, radius: theme.radius, buttonRadius: theme.buttonRadius, maxWidth: theme.maxWidth, baseSize: theme.baseSize, headingWeight: theme.headingWeight });
+  return JSON.stringify({
+    colors: theme.colors,
+    fonts: { body: theme.fonts.body, heading: theme.fonts.heading },
+    radius: theme.radius,
+    buttonRadius: theme.buttonRadius,
+    maxWidth: theme.maxWidth,
+    baseSize: theme.baseSize,
+    headingWeight: theme.headingWeight,
+  });
 }
 
-const BOILERPLATE = /(designed with wordpress|proudly powered by|powered by wordpress|twenty twenty|theme by|^(about|faqs|authors|events|shop|patterns|themes)$)/i;
+const BOILERPLATE =
+  /(designed with wordpress|proudly powered by|powered by wordpress|twenty twenty|theme by|^(about|faqs|authors|events|shop|patterns|themes)$)/i;
 
 function analysisFallback(site: CapturedSite): Analysis {
   const t = themeFromTokens(site.tokens);
@@ -101,9 +127,11 @@ function analysisFallback(site: CapturedSite): Analysis {
   const phone = /(\+?\d[\d\s/().-]{7,}\d)/.exec(site.footer.text)?.[1];
   const email = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(site.footer.text)?.[0];
   return {
-    siteName: site.name, description: (site.description || "").slice(0, 300),
+    siteName: site.name,
+    description: (site.description || "").slice(0, 300),
     business: { type: "Organization", name: site.name, phone, email },
-    nav: site.nav, footer: { text: "", links: footerLinks },
+    nav: site.nav,
+    footer: { text: "", links: footerLinks },
     theme: { colors: t.colors, headingWeight: t.headingWeight, radius: t.radius, buttonRadius: t.buttonRadius, maxWidth: t.maxWidth, baseSize: t.baseSize },
   };
 }
@@ -111,7 +139,11 @@ function analysisFallback(site: CapturedSite): Analysis {
 function contentCoverage(page: CapturedPage, json: unknown): number {
   const texts = (page.extract?.blocks || []).filter((b) => (b.tag === "heading" || b.tag === "text") && (b.text || "").length > 3).map((b) => b.text!);
   if (!texts.length) return 100;
-  const hay = JSON.stringify(json).replace(/<[^>]+>/g, " ").replace(/\\[nrt"]/g, " ").replace(/\s+/g, " ").toLowerCase();
+  const hay = JSON.stringify(json)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\\[nrt"]/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").slice(0, 60);
   const kept = texts.filter((t) => hay.includes(norm(t).replace(/&/g, "&amp;")) || hay.includes(norm(t))).length;
   return Math.round((kept / texts.length) * 100);
@@ -143,15 +175,27 @@ export async function generateSite(opts: {
     if (!ai.isMock) {
       log("AI: analysing brand, colours and navigation…");
       const summary = {
-        name: site.name, description: site.description, lang: site.lang, platform: site.platform,
-        nav: site.nav, footerText: site.footer.text, footerLinks: site.footer.links, computedStyles: { ...site.tokens, fontFaces: undefined },
+        name: site.name,
+        description: site.description,
+        lang: site.lang,
+        platform: site.platform,
+        nav: site.nav,
+        footerText: site.footer.text,
+        footerLinks: site.footer.links,
+        computedStyles: { ...site.tokens, fontFaces: undefined },
         startingTheme: theme.colors,
         pages: site.pages.slice(0, 40).map((p) => ({ path: p.path, kind: p.kind, title: p.title })),
       };
       analysis = await ai.json({
-        task: "analyze", system: SYSTEM_ANALYZE, schema: AnalysisSchema, logDir, maxOutputTokens: 3000,
+        task: "analyze",
+        system: systemAnalyze(),
+        schema: AnalysisSchema,
+        logDir,
+        maxOutputTokens: 3000,
         text: `Site data:\n${JSON.stringify(summary)}`,
-        images: home?.shots?.desktop ? [readImg(home.shots.desktop.tiles[0], DESKTOP.width, Math.min(1100, home.shots.desktop.height), "Homepage, top of page")] : [],
+        images: home?.shots?.desktop
+          ? [readImg(home.shots.desktop.tiles[0], DESKTOP.width, Math.min(1100, home.shots.desktop.height), "Homepage, top of page")]
+          : [],
       });
     }
   } catch (e: any) {
@@ -177,7 +221,11 @@ export async function generateSite(opts: {
       try {
         log(`AI: designing ${p.path} from screenshots…`);
         spec = await ai.json({
-          task: `page ${p.id}`, system: SYSTEM_PAGE, schema: PageSpecSchema, logDir, maxOutputTokens: 9000,
+          task: `page ${p.id}`,
+          system: systemPage(),
+          schema: PageSpecSchema,
+          logDir,
+          maxOutputTokens: 9000,
           text: [
             `Page: ${p.path} (id "${p.id}", kind ${p.kind}, title "${p.title}")`,
             `Theme already applied: ${themeVars(theme)}`,
@@ -215,7 +263,11 @@ export async function generateSite(opts: {
     }
     // one page per path
     const seen = new Set<string>();
-    return out.filter((j) => (seen.has(j.path) ? false : (seen.add(j.path), true)));
+    return out.filter((j) => {
+      if (seen.has(j.path)) return false;
+      seen.add(j.path);
+      return true;
+    });
   };
   const siteJson = buildSiteJson(site, theme, analysis);
   writeProjectData(project, siteJson, compose());
@@ -224,7 +276,14 @@ export async function generateSite(opts: {
   log("Building the website…");
   let build = await buildSite(project, (l) => log(`Building… ${l.slice(0, 70)}`));
   if (!build.ok) {
-    return { ok: false, pages: [...results.values()], warnings: [...warnings, "Build failed. See details below."], costUsd: ai.spentUsd(), tokens: tokens(ai), buildOutput: build.output };
+    return {
+      ok: false,
+      pages: [...results.values()],
+      warnings: [...warnings, "Build failed. See details below."],
+      costUsd: ai.spentUsd(),
+      tokens: tokens(ai),
+      buildOutput: build.output,
+    };
   }
   const preview = await startPreview(project, { liveReload: true });
   const scoreAll = async (ids: string[]) => {
@@ -235,20 +294,37 @@ export async function generateSite(opts: {
       for (const id of ids) {
         const p = site.pages.find((x) => x.id === id)!;
         const r = results.get(id)!;
-        for (const [ctx, kind, vp, tile] of [[dctx, "desktop", DESKTOP, 1100], [mctx, "mobile", MOBILE, 1500]] as const) {
+        for (const [ctx, kind, vp, tile] of [
+          [dctx, "desktop", DESKTOP, 1100],
+          [mctx, "mobile", MOBILE, 1500],
+        ] as const) {
           const orig = p.shots?.[kind];
           if (!orig) continue;
           const page = await ctx.newPage();
           try {
             await page.goto(preview.url + encodeURI(p.path), { waitUntil: "load", timeout: 30_000 });
-            await page.evaluate(inBrowser(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); } scrollTo(0, 0); })).catch(() => {});
+            await page
+              .evaluate(
+                inBrowser(async () => {
+                  for (let y = 0; y < document.documentElement.scrollHeight; y += 700) {
+                    scrollTo(0, y);
+                    await new Promise((r) => setTimeout(r, 40));
+                  }
+                  scrollTo(0, 0);
+                }),
+              )
+              .catch(() => {});
             await page.waitForTimeout(300);
             const shot = await takeShots(page, path.join(project.work, "shots-new"), `${id}.${kind}`, vp, tile, kind === "desktop" ? 6 : 2);
             r[kind] = similarity(fs.readFileSync(orig.thumb), fs.readFileSync(shot.thumb)).score;
-          } finally { await page.close(); }
+          } finally {
+            await page.close();
+          }
         }
       }
-    } finally { await browser.close(); }
+    } finally {
+      await browser.close();
+    }
   };
 
   const visualIds = visual.map((p) => p.id);
@@ -257,7 +333,8 @@ export async function generateSite(opts: {
   // best version per page: a fix round must never make a page worse
   const best = new Map<string, { spec: PageSpec; desktop: number; mobile?: number }>();
   const remember = (id: string) => {
-    const r = results.get(id)!, cur = best.get(id);
+    const r = results.get(id)!,
+      cur = best.get(id);
     const score = r.desktop ?? 0;
     if (!cur || score >= cur.desktop) best.set(id, { spec: specs.get(id)!.spec, desktop: score, mobile: r.mobile });
   };
@@ -265,7 +342,7 @@ export async function generateSite(opts: {
 
   if (!ai.isMock) {
     for (let round = 1; round <= cfg.maxFixRounds; round++) {
-      const todo = visualIds.filter((id) => specs.get(id)?.mode === "ai" && (results.get(id)!.desktop ?? 100) < MATCH_TARGET);
+      const todo = visualIds.filter((id) => specs.get(id)?.mode === "ai" && (results.get(id)!.desktop ?? 100) < matchTarget(cfg));
       if (!todo.length) break;
       let changed = false;
       for (const id of todo) {
@@ -274,9 +351,17 @@ export async function generateSite(opts: {
         try {
           log(`AI: fixing ${p.path} (round ${round}, match ${r.desktop}%)…`);
           const newShotsDir = path.join(project.work, "shots-new");
-          const newTiles = fs.readdirSync(newShotsDir).filter((f) => f.startsWith(`${id}.desktop.tile`)).sort().map((f) => path.join(newShotsDir, f));
+          const newTiles = fs
+            .readdirSync(newShotsDir)
+            .filter((f) => f.startsWith(`${id}.desktop.tile`))
+            .sort()
+            .map((f) => path.join(newShotsDir, f));
           const fix = await ai.json({
-            task: `fix ${id} r${round}`, system: SYSTEM_FIX, schema: FixSchema, logDir, maxOutputTokens: 9000,
+            task: `fix ${id} r${round}`,
+            system: systemFix(),
+            schema: FixSchema,
+            logDir,
+            maxOutputTokens: 9000,
             text: [
               `Page ${p.path} (id "${id}"). Current visual match: desktop ${r.desktop}%, mobile ${r.mobile ?? "n/a"}%.`,
               `Theme: ${themeVars(theme)}`,
@@ -299,7 +384,10 @@ export async function generateSite(opts: {
             changed = true;
           }
         } catch (e: any) {
-          if (e instanceof CostCapError) { warnings.push(e.message); break; }
+          if (e instanceof CostCapError) {
+            warnings.push(e.message);
+            break;
+          }
           r.notes.push(`fix round ${round} failed: ${String(e?.message || e).slice(0, 120)}`);
         }
       }
@@ -307,7 +395,10 @@ export async function generateSite(opts: {
       writeProjectData(project, buildSiteJson(site, theme, analysis), compose());
       log("Rebuilding…");
       build = await buildSite(project);
-      if (!build.ok) { warnings.push("Rebuild after AI fixes failed; check the build output."); break; }
+      if (!build.ok) {
+        warnings.push("Rebuild after AI fixes failed; check the build output.");
+        break;
+      }
       preview.reload();
       await scoreAll(todo);
       todo.forEach(remember);
@@ -320,7 +411,8 @@ export async function generateSite(opts: {
         specs.set(id, { spec: b.spec, mode: "ai" });
         const r = results.get(id)!;
         r.notes.push(`kept the better earlier version (${b.desktop}% instead of ${r.desktop}%)`);
-        r.desktop = b.desktop; r.mobile = b.mobile;
+        r.desktop = b.desktop;
+        r.mobile = b.mobile;
       }
       writeProjectData(project, buildSiteJson(site, theme, analysis), compose());
       log("Restoring the best versions…");
@@ -329,7 +421,12 @@ export async function generateSite(opts: {
     }
   }
 
-  project.saveState({ step: "built", scores: Object.fromEntries([...results.values()].filter((r) => r.desktop !== undefined).map((r) => [r.id, { desktop: r.desktop, mobile: r.mobile, rounds: r.rounds }])) });
+  project.saveState({
+    step: "built",
+    scores: Object.fromEntries(
+      [...results.values()].filter((r) => r.desktop !== undefined).map((r) => [r.id, { desktop: r.desktop, mobile: r.mobile, rounds: r.rounds }]),
+    ),
+  });
   if (!opts.keepPreview) await preview.close();
   return { ok: true, pages: [...results.values()], warnings, costUsd: ai.spentUsd(), tokens: tokens(ai), preview: opts.keepPreview ? preview : undefined };
 }

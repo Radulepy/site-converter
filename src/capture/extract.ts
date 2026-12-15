@@ -3,9 +3,15 @@
  * Returns content blocks with stable ids, design tokens, navigation and footer.
  */
 export function extractPage(pageIndex: number) {
-  const W = window as any;
+  const _W = window as any;
   const doc = document;
-  const abs = (u?: string | null) => { try { return u ? new URL(u, location.href).href : undefined; } catch { return undefined; } };
+  const abs = (u?: string | null) => {
+    try {
+      return u ? new URL(u, location.href).href : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const clean = (s?: string | null) => (s || "").replace(/\s+/g, " ").trim();
   const isVisible = (el: Element) => {
     const r = (el as HTMLElement).getBoundingClientRect();
@@ -16,17 +22,45 @@ export function extractPage(pageIndex: number) {
     const r = (el as HTMLElement).getBoundingClientRect();
     return { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) };
   };
-  const ALLOWED = new Set(["A", "STRONG", "B", "EM", "I", "BR", "UL", "OL", "LI", "P", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "SPAN", "SUP", "SUB", "CODE", "H3", "H4", "BLOCKQUOTE", "CITE"]);
+  const ALLOWED = new Set([
+    "A",
+    "STRONG",
+    "B",
+    "EM",
+    "I",
+    "BR",
+    "UL",
+    "OL",
+    "LI",
+    "P",
+    "TABLE",
+    "THEAD",
+    "TBODY",
+    "TR",
+    "TH",
+    "TD",
+    "SPAN",
+    "SUP",
+    "SUB",
+    "CODE",
+    "H3",
+    "H4",
+    "BLOCKQUOTE",
+    "CITE",
+  ]);
   const sanitize = (el: Element): string => {
     const out = (node: Node): string => {
-      if (node.nodeType === 3) return (node.textContent || "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
+      if (node.nodeType === 3) return (node.textContent || "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
       if (node.nodeType !== 1) return "";
       const e = node as HTMLElement;
       const inner = Array.from(e.childNodes).map(out).join("");
       if (!ALLOWED.has(e.tagName)) return inner;
       const tag = e.tagName.toLowerCase();
       if (tag === "span") return inner;
-      if (tag === "a") { const href = e.getAttribute("href"); return `<a href="${(abs(href) || "#").replace(/"/g, "&quot;")}">${inner}</a>`; }
+      if (tag === "a") {
+        const href = e.getAttribute("href");
+        return `<a href="${(abs(href) || "#").replace(/"/g, "&quot;")}">${inner}</a>`;
+      }
       if (tag === "br") return "<br>";
       return `<${tag}>${inner}</${tag}>`;
     };
@@ -39,7 +73,11 @@ export function extractPage(pageIndex: number) {
   const imgSrc = (img: HTMLImageElement) => {
     const srcset = img.getAttribute("srcset");
     if (srcset) {
-      const best = srcset.split(",").map((s) => s.trim().split(/\s+/)).map(([u, w]) => ({ u, w: parseInt(w) || 0 })).sort((a, b) => b.w - a.w)[0];
+      const best = srcset
+        .split(",")
+        .map((s) => s.trim().split(/\s+/))
+        .map(([u, w]) => ({ u, w: parseInt(w, 10) || 0 }))
+        .sort((a, b) => b.w - a.w)[0];
       if (best?.u) return abs(best.u);
     }
     return abs(img.currentSrc || img.getAttribute("data-src") || img.getAttribute("data-lazy-src") || img.src);
@@ -47,14 +85,16 @@ export function extractPage(pageIndex: number) {
 
   // --- regions
   const header = doc.querySelector("header, [role=banner], .site-header, #masthead, .elementor-location-header") as HTMLElement | null;
-  const footer = (Array.from(doc.querySelectorAll("footer, [role=contentinfo], .site-footer, #colophon, .elementor-location-footer")).pop() || null) as HTMLElement | null;
+  const footer = (Array.from(doc.querySelectorAll("footer, [role=contentinfo], .site-footer, #colophon, .elementor-location-footer")).pop() ||
+    null) as HTMLElement | null;
   let root = (doc.querySelector("main, [role=main], #main, .site-main, #content, #primary, .entry-content") || doc.body) as HTMLElement;
   // descend through single-child wrappers
   for (let i = 0; i < 6; i++) {
     const kids = Array.from(root.children).filter((k) => isVisible(k) && !["SCRIPT", "STYLE", "NOSCRIPT"].includes(k.tagName));
-    if (kids.length === 1 && kids[0].children.length > 0) root = kids[0] as HTMLElement; else break;
+    if (kids.length === 1 && kids[0].children.length > 0) root = kids[0] as HTMLElement;
+    else break;
   }
-  const inChrome = (el: Element) => (header && header.contains(el)) || (footer && footer.contains(el));
+  const inChrome = (el: Element) => header?.contains(el) || footer?.contains(el);
   let sections = Array.from(root.children).filter((k) => isVisible(k) && !inChrome(k) && !["SCRIPT", "STYLE", "NOSCRIPT", "LINK", "META"].includes(k.tagName));
   if (root === doc.body) sections = sections.filter((s) => s !== header && s !== footer && !(header && s.contains(header)) && !(footer && s.contains(footer)));
   if (!sections.length) sections = [root];
@@ -82,43 +122,91 @@ export function extractPage(pageIndex: number) {
       consumed = false;
       if (isVisible(el) && !inChrome(el)) {
         const t = el.tagName;
-        if (/^H[1-6]$/.test(t)) { const text = clean(el.innerText); if (text) { blocks.push({ id: id(), section: si, tag: "heading", level: +t[1], text, rect: rectOf(el) }); consumed = true; } }
-        else if (t === "P") { const text = clean(el.innerText); if (text) { blocks.push({ id: id(), section: si, tag: "text", text, html: sanitize(el), rect: rectOf(el) }); consumed = true; } }
-        else if (t === "UL" || t === "OL") { if (!el.closest("nav")) { const text = clean(el.innerText); if (text) { blocks.push({ id: id(), section: si, tag: "list", text, html: `<${t.toLowerCase()}>${sanitize(el)}</${t.toLowerCase()}>`, rect: rectOf(el) }); consumed = true; } } }
-        else if (t === "BLOCKQUOTE") { blocks.push({ id: id(), section: si, tag: "quote", text: clean(el.innerText), html: sanitize(el), rect: rectOf(el) }); consumed = true; }
-        else if (t === "TABLE") { blocks.push({ id: id(), section: si, tag: "table", text: clean(el.innerText).slice(0, 400), html: `<table>${sanitize(el)}</table>`, rect: rectOf(el) }); consumed = true; }
-        else if (t === "IMG") { const im = el as HTMLImageElement; const r = im.getBoundingClientRect(); if (r.width >= 40 && r.height >= 30) blocks.push({ id: id(), section: si, tag: "image", src: imgSrc(im), alt: im.alt || "", rect: rectOf(el) }); }
-        else if (t === "FIGCAPTION") { const text = clean(el.innerText); if (text) { blocks.push({ id: id(), section: si, tag: "caption", text, rect: rectOf(el) }); consumed = true; } }
-        else if (t === "IFRAME") { blocks.push({ id: id(), section: si, tag: "embed", src: abs(el.getAttribute("src")), rect: rectOf(el) }); }
-        else if (t === "FORM") {
-          const fields = Array.from(el.querySelectorAll("input, textarea, select")).filter((f) => {
-            const ty = (f as HTMLInputElement).type;
-            return !["hidden", "submit", "button", "reset", "image"].includes(ty) && isVisible(f);
-          }).map((f) => {
-            const fe = f as HTMLInputElement;
-            const lab = (fe.id && doc.querySelector(`label[for="${CSS.escape(fe.id)}"]`)) || fe.closest("label");
-            const labelText = clean(lab ? (lab as HTMLElement).innerText : "") || fe.getAttribute("aria-label") || fe.placeholder || fe.name;
-            return {
-              name: fe.name || labelText.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
-              label: labelText, type: f.tagName === "TEXTAREA" ? "textarea" : f.tagName === "SELECT" ? "select" : (fe.type || "text"),
-              required: fe.required, placeholder: fe.placeholder || undefined,
-              options: f.tagName === "SELECT" ? Array.from((f as HTMLSelectElement).options).map((o) => o.text) : undefined,
-            };
+        if (/^H[1-6]$/.test(t)) {
+          const text = clean(el.innerText);
+          if (text) {
+            blocks.push({ id: id(), section: si, tag: "heading", level: +t[1], text, rect: rectOf(el) });
+            consumed = true;
+          }
+        } else if (t === "P") {
+          const text = clean(el.innerText);
+          if (text) {
+            blocks.push({ id: id(), section: si, tag: "text", text, html: sanitize(el), rect: rectOf(el) });
+            consumed = true;
+          }
+        } else if (t === "UL" || t === "OL") {
+          if (!el.closest("nav")) {
+            const text = clean(el.innerText);
+            if (text) {
+              blocks.push({ id: id(), section: si, tag: "list", text, html: `<${t.toLowerCase()}>${sanitize(el)}</${t.toLowerCase()}>`, rect: rectOf(el) });
+              consumed = true;
+            }
+          }
+        } else if (t === "BLOCKQUOTE") {
+          blocks.push({ id: id(), section: si, tag: "quote", text: clean(el.innerText), html: sanitize(el), rect: rectOf(el) });
+          consumed = true;
+        } else if (t === "TABLE") {
+          blocks.push({
+            id: id(),
+            section: si,
+            tag: "table",
+            text: clean(el.innerText).slice(0, 400),
+            html: `<table>${sanitize(el)}</table>`,
+            rect: rectOf(el),
           });
+          consumed = true;
+        } else if (t === "IMG") {
+          const im = el as HTMLImageElement;
+          const r = im.getBoundingClientRect();
+          if (r.width >= 40 && r.height >= 30) blocks.push({ id: id(), section: si, tag: "image", src: imgSrc(im), alt: im.alt || "", rect: rectOf(el) });
+        } else if (t === "FIGCAPTION") {
+          const text = clean(el.innerText);
+          if (text) {
+            blocks.push({ id: id(), section: si, tag: "caption", text, rect: rectOf(el) });
+            consumed = true;
+          }
+        } else if (t === "IFRAME") {
+          blocks.push({ id: id(), section: si, tag: "embed", src: abs(el.getAttribute("src")), rect: rectOf(el) });
+        } else if (t === "FORM") {
+          const fields = Array.from(el.querySelectorAll("input, textarea, select"))
+            .filter((f) => {
+              const ty = (f as HTMLInputElement).type;
+              return !["hidden", "submit", "button", "reset", "image"].includes(ty) && isVisible(f);
+            })
+            .map((f) => {
+              const fe = f as HTMLInputElement;
+              const lab = (fe.id && doc.querySelector(`label[for="${CSS.escape(fe.id)}"]`)) || fe.closest("label");
+              const labelText = clean(lab ? (lab as HTMLElement).innerText : "") || fe.getAttribute("aria-label") || fe.placeholder || fe.name;
+              return {
+                name: fe.name || labelText.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
+                label: labelText,
+                type: f.tagName === "TEXTAREA" ? "textarea" : f.tagName === "SELECT" ? "select" : fe.type || "text",
+                required: fe.required,
+                placeholder: fe.placeholder || undefined,
+                options: f.tagName === "SELECT" ? Array.from((f as HTMLSelectElement).options).map((o) => o.text) : undefined,
+              };
+            });
           const submit = el.querySelector("button[type=submit], input[type=submit], button:not([type])") as HTMLInputElement | null;
           blocks.push({ id: id(), section: si, tag: "form", fields, submitLabel: clean(submit?.innerText || submit?.value) || undefined, rect: rectOf(el) });
           consumed = true;
-        }
-        else if (t === "A") {
+        } else if (t === "A") {
           const text = clean(el.innerText);
-          if (text && isButtonLike(el)) { blocks.push({ id: id(), section: si, tag: "button", text, href: abs(el.getAttribute("href")), rect: rectOf(el) }); consumed = true; }
-        }
-        else if (t === "BUTTON" && !el.closest("form")) { const text = clean(el.innerText); if (text) blocks.push({ id: id(), section: si, tag: "button", text, rect: rectOf(el) }); }
-        else if (t === "DIV" || t === "SECTION" || t === "FIGURE") {
+          if (text && isButtonLike(el)) {
+            blocks.push({ id: id(), section: si, tag: "button", text, href: abs(el.getAttribute("href")), rect: rectOf(el) });
+            consumed = true;
+          }
+        } else if (t === "BUTTON" && !el.closest("form")) {
+          const text = clean(el.innerText);
+          if (text) blocks.push({ id: id(), section: si, tag: "button", text, rect: rectOf(el) });
+        } else if (t === "DIV" || t === "SECTION" || t === "FIGURE") {
           const bg = bgUrl(el);
           if (bg && el.getBoundingClientRect().height > 120 && el !== sec) blocks.push({ id: id(), section: si, tag: "bg", src: bg, rect: rectOf(el) });
           // loose text directly inside divs (common in page builders)
-          const own = Array.from(el.childNodes).filter((c) => c.nodeType === 3).map((c) => clean(c.textContent)).join(" ").trim();
+          const own = Array.from(el.childNodes)
+            .filter((c) => c.nodeType === 3)
+            .map((c) => clean(c.textContent))
+            .join(" ")
+            .trim();
           if (own.length > 25) blocks.push({ id: id(), section: si, tag: "text", text: own, html: own, rect: rectOf(el) });
         }
       }
@@ -147,38 +235,63 @@ export function extractPage(pageIndex: number) {
   const bs = cs(btn || null);
   const opaque = (el: Element | null): string => {
     let e: Element | null = el;
-    while (e) { const bg = getComputedStyle(e).backgroundColor; if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") return bg; e = e.parentElement; }
+    while (e) {
+      const bg = getComputedStyle(e).backgroundColor;
+      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") return bg;
+      e = e.parentElement;
+    }
     return "rgb(255, 255, 255)";
   };
-  const widest = (Array.from(root.querySelectorAll("p")) as HTMLElement[]).filter(isVisible).map((p) => p.getBoundingClientRect().width).sort((a, b) => b - a)[0] || 0;
+  const widest =
+    (Array.from(root.querySelectorAll("p")) as HTMLElement[])
+      .filter(isVisible)
+      .map((p) => p.getBoundingClientRect().width)
+      .sort((a, b) => b - a)[0] || 0;
   const fontFaces: any[] = [];
   for (const sheet of Array.from(doc.styleSheets)) {
     let rules: CSSRuleList | undefined;
-    try { rules = sheet.cssRules; } catch { continue; }
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
     for (const r of Array.from(rules || [])) {
       if (r instanceof CSSFontFaceRule) {
         const st = r.style;
         const src = st.getPropertyValue("src");
         const urls = Array.from(src.matchAll(/url\(["']?([^"')]+)["']?\)\s*(?:format\(["']?([^"')]+)["']?\))?/g));
         const pick = urls.find((u) => /woff2/.test(u[2] || u[1])) || urls[0];
-        if (pick) fontFaces.push({
-          family: st.getPropertyValue("font-family").replace(/["']/g, "").trim(),
-          src: new URL(pick[1], sheet.href || location.href).href,
-          weight: st.getPropertyValue("font-weight") || "400", style: st.getPropertyValue("font-style") || "normal", format: pick[2] || "woff2",
-        });
+        if (pick)
+          fontFaces.push({
+            family: st.getPropertyValue("font-family").replace(/["']/g, "").trim(),
+            src: new URL(pick[1], sheet.href || location.href).href,
+            weight: st.getPropertyValue("font-weight") || "400",
+            style: st.getPropertyValue("font-style") || "normal",
+            format: pick[2] || "woff2",
+          });
       }
     }
   }
   const hdr = header ? cs(header) : null;
   const ftr = footer ? cs(footer) : null;
   const tokens = {
-    bodyFont: body.fontFamily, headingFont: hs?.fontFamily || body.fontFamily,
-    textColor: body.color, bgColor: opaque(doc.body), headingColor: hs?.color || body.color, headingWeight: hs?.fontWeight || "600",
+    bodyFont: body.fontFamily,
+    headingFont: hs?.fontFamily || body.fontFamily,
+    textColor: body.color,
+    bgColor: opaque(doc.body),
+    headingColor: hs?.color || body.color,
+    headingWeight: hs?.fontWeight || "600",
     linkColor: link ? getComputedStyle(link).color : body.color,
-    buttonBg: bs?.backgroundColor, buttonText: bs?.color, buttonRadius: bs?.borderTopLeftRadius,
-    headerBg: header ? opaque(header) : opaque(doc.body), headerText: hdr?.color || body.color,
-    footerBg: footer ? opaque(footer) : opaque(doc.body), footerText: ftr?.color || body.color,
-    baseSize: body.fontSize, contentWidth: Math.round(widest), fontFaces,
+    buttonBg: bs?.backgroundColor,
+    buttonText: bs?.color,
+    buttonRadius: bs?.borderTopLeftRadius,
+    headerBg: header ? opaque(header) : opaque(doc.body),
+    headerText: hdr?.color || body.color,
+    footerBg: footer ? opaque(footer) : opaque(doc.body),
+    footerText: ftr?.color || body.color,
+    baseSize: body.fontSize,
+    contentWidth: Math.round(widest),
+    fontFaces,
   };
 
   // --- nav, logo, footer
@@ -189,13 +302,26 @@ export function extractPage(pageIndex: number) {
       const label = clean(a.innerText || a.getAttribute("aria-label"));
       const href = abs(a.getAttribute("href"));
       // top-level items only (skip submenus)
-      const depth = (() => { let d = 0, e: Element | null = a.parentElement; while (e && e !== navRoot) { if (e.tagName === "UL" || e.tagName === "OL") d++; e = e.parentElement; } return d; })();
+      const depth = (() => {
+        let d = 0,
+          e: Element | null = a.parentElement;
+        while (e && e !== navRoot) {
+          if (e.tagName === "UL" || e.tagName === "OL") d++;
+          e = e.parentElement;
+        }
+        return d;
+      })();
       if (label && href && depth <= 1 && !nav.some((n) => n.href === href && n.label === label) && nav.length < 12) nav.push({ label, href });
     }
   }
   const logoImg = header?.querySelector("img") as HTMLImageElement | null;
   const siteTitleEl = header?.querySelector(".site-title, .wp-block-site-title, .logo, [class*=site-title], [class*=logo]") as HTMLElement | null;
-  const footerLinks = footer ? (Array.from(footer.querySelectorAll("a")) as HTMLAnchorElement[]).map((a) => ({ label: clean(a.innerText), href: abs(a.getAttribute("href")) || "" })).filter((l) => l.label && l.href).slice(0, 20) : [];
+  const footerLinks = footer
+    ? (Array.from(footer.querySelectorAll("a")) as HTMLAnchorElement[])
+        .map((a) => ({ label: clean(a.innerText), href: abs(a.getAttribute("href")) || "" }))
+        .filter((l) => l.label && l.href)
+        .slice(0, 20)
+    : [];
   const meta = (sel: string) => doc.querySelector(sel)?.getAttribute("content") || "";
   const hints: string[] = [];
   const htmlStr = doc.documentElement.outerHTML.slice(0, 400000);

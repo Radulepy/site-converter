@@ -3,8 +3,23 @@ on:
   push:
     branches: [main]
   pull_request:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  test:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  cross-platform:
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
@@ -13,19 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+        with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
-      - run: npm run typecheck
       - run: npm run build
       - run: node dist/cli.js --version
-      - run: node dist/cli.js doctor || true
+      - run: npm test
       - name: Template builds
         shell: bash
         run: |
-          cp -r template /tmp/tpl-check 2>/dev/null || cp -r template "$RUNNER_TEMP/tpl-check"
-          cd /tmp/tpl-check 2>/dev/null || cd "$RUNNER_TEMP/tpl-check"
-          mv _gitignore .gitignore
+          D="$RUNNER_TEMP/tpl"
+          cp -r template "$D" && cd "$D" && mv _gitignore .gitignore
           npm install --no-audit --no-fund
           npm run build

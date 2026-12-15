@@ -22,7 +22,8 @@ export function listFiles(dir: string): string[] {
   const walk = (d: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const f = path.join(d, e.name);
-      if (e.isDirectory()) walk(f); else out.push(f);
+      if (e.isDirectory()) walk(f);
+      else out.push(f);
     }
   };
   walk(dir);

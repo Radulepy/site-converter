@@ -1,0 +1,14 @@
+name: Feature request
+description: Suggest an idea (new platform, section type, deploy target, AI provider…)
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: What problem would it solve? }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: Proposed solution }
+  - type: dropdown
+    id: area
+    attributes: { label: Area, options: [Capture / platforms, AI / prompts, Template / sections, Editing, Deploy, CLI / UX, Other] }

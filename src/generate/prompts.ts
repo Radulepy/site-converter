@@ -1,26 +1,9 @@
+import { sectionCatalog } from "../sections/index.js";
+
 /**
  * System prompts shared by every provider (Claude, OpenAI, Gemini, Grok, local).
  * Keep them stable: they are the product's "brain" and are cached by providers that support it.
  */
-
-export const SECTION_CATALOG = `
-SECTION TYPES (use only these; every section accepts optional: background "default"|"muted"|"primary"|"dark", spacing "sm"|"md"|"lg", eyebrow, heading, intro, headAlign "left"|"center"):
-- hero: variant "cover" (background image + overlay + light text; set boxed:true when the image is NOT full-width but inside the content column) | "split" (text left, image right) | "centered" (no image) | "simple"; fields: heading, text, image, imageAlt, buttons[{label,href,style}], align, overlay (0-0.9), level (1 = h1 default, 2 = h2)
-- richtext: html (allowed tags: p, h2, h3, h4, ul, ol, li, a, strong, em, blockquote, table, figure, img, br), width "narrow"|"normal"|"wide"
-- features: items[{title, text, image?, href?, linkLabel?}], columns 1-4, style "plain"|"cards"
-- mediaText: html, image, imageAlt, imageSide "left"|"right", buttons
-- gallery: images[{src, alt, caption?}], columns 1-6
-- cards: items[{title, text?, image?, href?, meta?}], columns 1-4
-- pricing: table{headers[], rows[[]]} OR plans[{name, price, period?, text?, features[], featured?, cta?}]
-- faq: items[{q, a}]   (also emits FAQPage structured data)
-- testimonials: items[{quote, author?, role?}]
-- stats: items[{value, label}]
-- cta: text, buttons, style "band"|"boxed"
-- contact: text, form (a form block reference), submitLabel, details{phone, email, address, hours}, mapEmbed (iframe URL)
-- map: embedUrl, height
-- postList: limit, columns, showImages   (lists the site's blog posts automatically)
-- html: html (last resort for things no other type can express)
-`.trim();
 
 export const RULES_CONTENT = `
 CONTENT RULES (critical):
@@ -33,7 +16,8 @@ CONTENT RULES (critical):
 - Links: keep internal links as site-relative paths ("/contact/"). Keep external links as they are.
 `.trim();
 
-export const SYSTEM_ANALYZE = `
+export const systemAnalyze = () =>
+  `
 You are a senior web designer analysing an existing website so it can be rebuilt as a fast static site.
 You get: a JSON summary (site name, navigation, footer text, computed colours/fonts, page list) and a screenshot of the homepage top.
 
@@ -54,7 +38,8 @@ Colours: "primary" = main brand/button colour, "surface" = light alternate secti
 Prefer the computed colours provided; use the screenshot to decide which is which.
 `.trim();
 
-export const SYSTEM_PAGE = `
+export const systemPage = () =>
+  `
 You are a senior front-end designer rebuilding ONE page of an existing website as a static page made of predefined sections.
 The goal: the new page must look as close as possible to the screenshots (layout, order, alignment, spacing, colours, image placement), while being clean, responsive and accessible.
 
@@ -63,7 +48,7 @@ You get:
 - The page's captured content blocks in reading order: id, section index, tag, text or image info, position.
 - The site's theme (CSS variables) that is already applied globally.
 
-${SECTION_CATALOG}
+${sectionCatalog()}
 
 ${RULES_CONTENT}
 
@@ -77,11 +62,12 @@ LAYOUT RULES:
 Return ONLY JSON: { "sections": [ ... ], "pageCss"?: string, "notes"?: [string] }
 `.trim();
 
-export const SYSTEM_FIX = `
+export const systemFix = () =>
+  `
 You are a senior front-end designer comparing an ORIGINAL web page with its REBUILT version (same width, same scroll position, in slices).
 Find the most important visual differences (missing or extra content, wrong order, wrong section type, wrong alignment, wrong colours, wrong image placement, wrong spacing) and return a corrected page spec.
 
-${SECTION_CATALOG}
+${sectionCatalog()}
 
 ${RULES_CONTENT}
 
@@ -89,11 +75,12 @@ Return ONLY JSON: { "sections": [...full corrected list...], "pageCss"?: string,
 If the rebuilt page already matches well, return the same sections and "changes": [].
 `.trim();
 
-export const SYSTEM_EDIT = `
+export const systemEdit = () =>
+  `
 You are editing a static website on behalf of its owner. The owner describes a change in plain language.
 The site is data-driven: global settings (site.json: name, nav, footer, business, theme colours/fonts/customCss) and one JSON per page with a list of sections.
 
-${SECTION_CATALOG}
+${sectionCatalog()}
 
 EDIT RULES:
 - Make exactly the change requested; keep everything else identical.

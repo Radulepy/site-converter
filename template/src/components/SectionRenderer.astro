@@ -1,28 +1,19 @@
 ---
-import Hero from "./sections/Hero.astro";
+/**
+ * Renders a page's sections. Every file in ./sections/ is a section type:
+ * the file name (case-insensitive) is the "type" used in src/data/pages/*.json.
+ * To add a section type: drop a new .astro file in ./sections/ (it receives the section object as `s`).
+ */
 import RichText from "./sections/RichText.astro";
-import Features from "./sections/Features.astro";
-import MediaText from "./sections/MediaText.astro";
-import Gallery from "./sections/Gallery.astro";
-import Cards from "./sections/Cards.astro";
-import Pricing from "./sections/Pricing.astro";
-import Faq from "./sections/Faq.astro";
-import Testimonials from "./sections/Testimonials.astro";
-import Stats from "./sections/Stats.astro";
-import Cta from "./sections/Cta.astro";
-import Contact from "./sections/Contact.astro";
-import MapSection from "./sections/Map.astro";
-import PostList from "./sections/PostList.astro";
-import Html from "./sections/Html.astro";
-const components: Record<string, any> = {
-  hero: Hero, richtext: RichText, features: Features, mediaText: MediaText, gallery: Gallery,
-  cards: Cards, pricing: Pricing, faq: Faq, testimonials: Testimonials, stats: Stats, cta: Cta,
-  contact: Contact, map: MapSection, postList: PostList, html: Html,
-};
+const modules = import.meta.glob<{ default: any }>("./sections/*.astro", { eager: true });
+const byType = new Map<string, any>();
+for (const [file, mod] of Object.entries(modules)) {
+  byType.set(file.split("/").pop()!.replace(/\.astro$/, "").toLowerCase(), mod.default);
+}
 interface Props { sections: any[] }
 const { sections = [] } = Astro.props;
 ---
 {sections.map((s) => {
-  const C = components[s.type] || RichText;
+  const C = byType.get(String(s.type || "").toLowerCase()) || RichText;
   return <C s={s} />;
 })}

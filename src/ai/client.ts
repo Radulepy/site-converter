@@ -3,7 +3,7 @@ import path from "node:path";
 import { generateText, type ModelMessage } from "ai";
 import type { z } from "zod";
 import type { Config, ProviderId } from "../core/config.js";
-import { createModel, modelFor, priceFor } from "./providers.js";
+import { createModel, modelFor, priceFor } from "./registry.js";
 
 export interface AIImage {
   /** JPEG or PNG bytes */
@@ -25,7 +25,11 @@ export interface CostEntry {
 }
 
 export class CostCapError extends Error {
-  constructor(public spent: number, public cap: number, public next: number) {
+  constructor(
+    public spent: number,
+    public cap: number,
+    public next: number,
+  ) {
     super(`AI cost cap reached: spent $${spent.toFixed(2)} of $${cap.toFixed(2)} (next step ~$${next.toFixed(2)}).`);
   }
 }
@@ -34,7 +38,8 @@ export class CostCapError extends Error {
 export function estimateImageTokens(w: number, h: number): number {
   const maxEdge = 2576;
   const scale = Math.min(1, maxEdge / Math.max(w, h));
-  const W = Math.round(w * scale), H = Math.round(h * scale);
+  const W = Math.round(w * scale),
+    H = Math.round(h * scale);
   return Math.min(4784, Math.ceil(W / 28) * Math.ceil(H / 28));
 }
 
@@ -48,16 +53,28 @@ export class AIClient {
   private ledgerPath: string;
   entries: CostEntry[] = [];
 
-  constructor(private cfg: Config, workDir: string) {
+  constructor(
+    private cfg: Config,
+    workDir: string,
+  ) {
     this.provider = cfg.provider;
     this.model = modelFor(cfg);
     this.ledgerPath = path.join(workDir, "cost.json");
-    try { this.entries = JSON.parse(fs.readFileSync(this.ledgerPath, "utf8")); } catch { this.entries = []; }
+    try {
+      this.entries = JSON.parse(fs.readFileSync(this.ledgerPath, "utf8"));
+    } catch {
+      this.entries = [];
+    }
   }
 
-  get isMock(): boolean { return this.provider === "mock"; }
+  /** true when the provider has no model (rules engine only, e.g. "No AI"). */
+  get isMock(): boolean {
+    return createModel(this.cfg) === null;
+  }
 
-  get price() { return priceFor(this.cfg, this.provider, this.model); }
+  get price() {
+    return priceFor(this.cfg, this.provider, this.model);
+  }
 
   spentUsd(): number {
     return this.entries.reduce((s, e) => s + (e.usd ?? 0), 0);
@@ -80,8 +97,13 @@ export class AIClient {
 
   private record(task: string, inputTokens: number, outputTokens: number) {
     const e: CostEntry = {
-      at: new Date().toISOString(), task, provider: this.provider, model: this.model,
-      inputTokens, outputTokens, usd: this.usdFor(inputTokens, outputTokens),
+      at: new Date().toISOString(),
+      task,
+      provider: this.provider,
+      model: this.model,
+      inputTokens,
+      outputTokens,
+      usd: this.usdFor(inputTokens, outputTokens),
     };
     this.entries.push(e);
     fs.mkdirSync(path.dirname(this.ledgerPath), { recursive: true });
@@ -105,8 +127,7 @@ export class AIClient {
     const model = createModel(this.cfg);
     if (!model) return null;
     const maxOut = opts.maxOutputTokens ?? 8000;
-    const estIn = estimateTextTokens(opts.system + opts.text) +
-      (opts.images ?? []).reduce((s, i) => s + estimateImageTokens(i.width, i.height), 0);
+    const estIn = estimateTextTokens(opts.system + opts.text) + (opts.images ?? []).reduce((s, i) => s + estimateImageTokens(i.width, i.height), 0);
     this.checkBudget(estIn, Math.round(maxOut * 0.6));
 
     const content: any[] = [];
@@ -136,10 +157,17 @@ export class AIClient {
         fs.writeFileSync(path.join(opts.logDir, `${Date.now()}-${opts.task.replace(/[^a-z0-9]+/gi, "-")}.txt`), res.text);
       }
       const parsed = extractJson(res.text);
-      if (parsed === undefined) { lastErr = "no JSON object found"; messages.push({ role: "assistant", content: res.text }); continue; }
+      if (parsed === undefined) {
+        lastErr = "no JSON object found";
+        messages.push({ role: "assistant", content: res.text });
+        continue;
+      }
       const v = opts.schema.safeParse(parsed);
       if (v.success) return v.data;
-      lastErr = v.error.issues.slice(0, 8).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+      lastErr = v.error.issues
+        .slice(0, 8)
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join("; ");
       messages.push({ role: "assistant", content: res.text });
     }
     throw new Error(`AI returned invalid JSON for "${opts.task}": ${lastErr}`);
@@ -153,10 +181,15 @@ export function extractJson(text: string): unknown {
     if (!c) continue;
     const start = c.search(/[[{]/);
     if (start < 0) continue;
-    const open = c[start], close = open === "{" ? "}" : "]";
+    const open = c[start],
+      close = open === "{" ? "}" : "]";
     const end = c.lastIndexOf(close);
     if (end <= start) continue;
-    try { return JSON.parse(c.slice(start, end + 1)); } catch { /* try next */ }
+    try {
+      return JSON.parse(c.slice(start, end + 1));
+    } catch {
+      /* try next */
+    }
   }
   return undefined;
 }
