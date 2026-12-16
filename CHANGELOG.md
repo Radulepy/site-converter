@@ -5,6 +5,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## [Unreleased]
 
 ### Added
+- **Deep crawl:** breadth-first through every internal link on every page (menu, content, footer, submenus) at any depth; every page is screenshotted on desktop and mobile (no more 3-post sample) and compared with its rebuilt version. `maxPages` defaults to 150 (0 = all, up to 2000), new `maxDepth` / `--max-depth`. Server redirects are recorded and kept in `_redirects` / `vercel.json`.
+- **Knowledge tree** (`.site-converter/site-graph.json`): pages, links between them with their area (nav, content, footer), click depth, inbound/outbound counts, URL hierarchy, orphans, pages deeper than 3 clicks, redirects, outbound domains, menu with submenus. Shown as a tree in the report; given to the analyzer (structure) and page designer (each page's links and anchors); menu and footer links proposed by the AI are checked against it; after the build, `linkParity` reports how many original links the new site kept.
+- **One-page sites:** detected (legal pages don't count); menu anchors are mapped to the matching sections (or placed before the right block inside a long section); element ids in content are kept; the audit flags `#links` that land nowhere.
+- **Legal texts word for word:** legal pages detected in 8 languages (terms, privacy, imprint, cookies, withdrawal, disclaimer, consumer, accessibility) always use their exact HTML (hidden/collapsed parts included), never AI design; legal footer lines (copyright, company form, CUI/J-number, VAT, HRB, ANPC…) and legal badges (ANPC SAL/SOL) are kept verbatim in `site.json → footer.legal / footer.badges`; saved to `.site-converter/legal.json` and `legal/*.txt`; given to the analyzer as the source of business facts; protected from chat edits unless explicitly asked; verified sentence by sentence after every build.
+- **Notes for a lawyer** (texts are never changed): links to the EU ODR platform (closed 20 July 2025), Romanian SOL references (ANPC order 270/2026), privacy policy mentioning trackers the new site no longer uses or missing embedded services it does use, missing privacy policy.
+- **Responsiveness checks:** every page at 320 px (WCAG 1.4.10 reflow) and representative pages at 320/390/768/1024 px: horizontal overflow (offending elements listed), tap targets under 24×24 px with the spacing and inline exceptions (WCAG 2.5.8), viewport meta (zoom not blocked), small text (advisory), and the original's mobile view by the same rules plus text hidden on mobile (Google mobile-first indexing).
+- Blog posts link to their category pages and to the previous/next post, and list more posts (internal links, translated).
 - **AI agents as files:** `agents/analyzer.md`, `page-designer.md`, `page-fixer.md`, `site-editor.md` hold each agent's prompt and settings (provider, model, temperature, max tokens, screenshots per call). Overrides per user, per project or via `SITE_CONVERTER_AGENTS_DIR`; shared text in `agents/partials/`. New `site-converter agents` command (list, show, edit, set, reset, path) and menu entry.
 - **Per-agent model routing** with per-model pricing: the cost estimate shows each agent's share; an agent whose provider has no key falls back to the default with a warning.
 - **AI answer cache** (`.site-converter/ai-cache/`), `convert --resume` (rebuild from the saved capture) and `--no-cache`.
@@ -30,6 +37,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - AI calls time out (300 s, `SITE_CONVERTER_AI_TIMEOUT_MS`) and long pages are capped at 350 content blocks per request.
 
 ### Fixed
+- WordPress API requests are retried on timeouts, 429 and 5xx; a failed API call can no longer mark the homepage as failed in the site map.
+- Menu links proposed by the AI that point to pages or anchors the site doesn't have are dropped (falls back to the original menu).
 - Map/video blocks referenced inside text sections printed the raw URL as text.
 - `npm run rename` now updates every file that mentions the product (and works on Windows).
 

@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BRAND } from "../brand.js";
+import { collectLegal, isLegalLine } from "../capture/legal.js";
 import { downloadAssets } from "../capture/media.js";
-import { LEGAL_PATH } from "../capture/net.js";
+import { LEGAL_PATH, urlPath } from "../capture/net.js";
 import type { Block, CapturedPage, CapturedSite } from "../capture/types.js";
 import type { Project } from "../core/project.js";
-import { sanitizeCss } from "../core/safety.js";
+import { safeHref, sanitizeCss } from "../core/safety.js";
 import { cleanHtml, escapeHtml, makeRewriter, type Rewriter, resolveRefs, sanitizeSpec } from "./content.js";
 import type { Analysis, PageSpec } from "./spec.js";
 import { ensureContrast, primaryFamily, type Theme } from "./theme.js";
@@ -18,6 +19,7 @@ function assetUrls(site: CapturedSite): string[] {
   };
   add(site.logo);
   add(site.favicon);
+  for (const b of site.footer.badges ?? []) add(b.src); // e.g. ANPC SAL pictogram
   for (const p of site.pages) {
     add(p.image);
     p.extract?.blocks.forEach((b) => {
@@ -65,9 +67,14 @@ export async function downloadSiteAssets(site: CapturedSite, project: Project, o
 
 export function buildSiteJson(site: CapturedSite, theme: Theme, analysis: Analysis | null, siteUrl?: string) {
   const rw = makeRewriter(site);
-  const nav = (analysis?.nav?.length ? analysis.nav : site.nav).map((n) => ({ label: n.label, href: rw.link(n.href) }));
+  const legal = collectLegal(site);
+  // menu from the AI, checked against the knowledge tree: no links to pages the site doesn't have
+  const exists = existingTargets(site);
+  const original = site.nav.map((n) => ({ label: n.label, href: rw.link(n.href) })).filter((n) => linkExists(n.href, exists));
+  const proposed = (analysis?.nav ?? []).map((n) => ({ label: n.label, href: rw.link(n.href) })).filter((n) => linkExists(n.href, exists));
+  const nav = proposed.length >= Math.min(2, original.length) && proposed.length ? proposed : original;
   const footerLinks = withLegalLinks(
-    (analysis?.footer?.links ?? []).map((l) => ({ label: l.label, href: rw.link(l.href) })),
+    (analysis?.footer?.links ?? []).map((l) => ({ label: l.label, href: rw.link(l.href) })).filter((l) => linkExists(l.href, exists)),
     nav,
     site,
     rw,
@@ -80,7 +87,15 @@ export function buildSiteJson(site: CapturedSite, theme: Theme, analysis: Analys
     logo: site.logo ? rw.media(site.logo) : null,
     favicon: site.favicon ? rw.media(site.favicon) : null,
     nav,
-    footer: { text: analysis?.footer?.text ? escapeHtml(analysis.footer.text) : "", links: footerLinks, social: [] },
+    footer: {
+      // descriptive footer text from the AI, without legal lines (those are kept word for word below)
+      text: analysis?.footer?.text ? escapeHtml(withoutLegalLines(analysis.footer.text, legal.footer.lines)) : "",
+      links: footerLinks,
+      social: [],
+      // exact copies from the original footer: copyright, company and registration details, ANPC…
+      legal: legal.footer.lines,
+      badges: legal.footer.badges.map((b) => ({ href: safeHref(b.href), src: rw.media(b.src), alt: b.alt, width: b.w || undefined, height: b.h || undefined })),
+    },
     business: {
       type: analysis?.business?.type || "Organization",
       name: analysis?.business?.name || analysis?.siteName || site.name,
@@ -107,6 +122,7 @@ export function buildSiteJson(site: CapturedSite, theme: Theme, analysis: Analys
 export function pageJsonFromSpec(site: CapturedSite, page: CapturedPage, spec: PageSpec, problems: string[]) {
   const rw = makeRewriter(site);
   const blocks = new Map<string, Block>((page.extract?.blocks || []).map((b) => [b.id, b]));
+  spec = assignAnchors(structuredClone(spec), page, blocks, linkedHashes(site, page.path));
   const resolved = sanitizeSpec(resolveRefs(spec, blocks, rw, problems), rw);
   for (const s of resolved.sections as any[]) {
     if (s.type === "contact") {
@@ -122,6 +138,60 @@ export function pageJsonFromSpec(site: CapturedSite, page: CapturedPage, spec: P
 }
 
 /** Pages without a visual spec: articles and simple pages use the cleaned WordPress HTML. */
+/** Element ids that links anywhere on the site point to on this page (/#contact, #prices…). */
+function linkedHashes(site: CapturedSite, pagePath: string): Set<string> {
+  const out = new Set<string>();
+  for (const p of site.pages)
+    for (const l of p.extract?.links ?? []) {
+      const i = l.href.indexOf("#");
+      if (i < 0 || i === l.href.length - 1) continue;
+      try {
+        if (urlPath(l.href) === pagePath) out.add(decodeURIComponent(l.href.slice(i + 1)));
+      } catch {
+        /* bad URL */
+      }
+    }
+  for (const a of site.pages.find((p) => p.path === pagePath)?.extract?.anchors ?? []) if (a.linked) out.add(a.id);
+  return out;
+}
+
+/**
+ * Menu links like "#services" (one-page sites) or "/#contact" must land on the right section of the new page:
+ * each anchor the original page had is given to the section that starts where the anchor was.
+ */
+export function assignAnchors(spec: PageSpec, page: CapturedPage, blocks: Map<string, Block>, wanted: Set<string>): PageSpec {
+  const anchors = (page.extract?.anchors ?? []).filter((a) => wanted.has(a.id)).sort((a, b) => a.y - b.y);
+  if (!anchors.length || !spec.sections.length) return spec;
+  const starts = spec.sections.map((s) => {
+    const ys = [...JSON.stringify(s).matchAll(/\{\{\s*(p\d+\.b\d+)\s*\}\}/g)]
+      .map((m) => blocks.get(m[1])?.rect.y)
+      .filter((y): y is number => typeof y === "number");
+    return ys.length ? Math.min(...ys) : null;
+  });
+  const sections = spec.sections as any[];
+  const taken = new Set(sections.flatMap((s) => [s.anchor, ...(s.extraAnchors ?? [])]).filter(Boolean));
+  for (const a of anchors) {
+    if (taken.has(a.id)) continue;
+    let idx = starts.findIndex((y) => y !== null && y >= a.y - 40);
+    if (idx < 0) for (let i = starts.length - 1; i >= 0 && idx < 0; i--) if (starts[i] !== null && starts[i]! <= a.y) idx = i;
+    if (idx < 0) continue;
+    const s = sections[idx];
+    // a long text section holding several blocks: the anchor goes right before the block it pointed to
+    if (typeof s.html === "string" && starts[idx] !== null && starts[idx]! < a.y - 40 && /^[A-Za-z][\w:.-]{0,80}$/.test(a.id)) {
+      const hit = [...s.html.matchAll(/\{\{\s*(p\d+\.b\d+)\s*\}\}/g)].find((m) => (blocks.get(m[1])?.rect.y ?? -1) >= a.y - 40);
+      if (hit) {
+        s.html = s.html.replace(hit[0], `<span id="${a.id}"></span>${hit[0]}`);
+        taken.add(a.id);
+        continue;
+      }
+    }
+    if (!s.anchor) s.anchor = a.id;
+    else s.extraAnchors = [...(s.extraAnchors ?? []), a.id];
+    taken.add(a.id);
+  }
+  return spec;
+}
+
 export function pageJsonFromContent(site: CapturedSite, page: CapturedPage) {
   const rw = makeRewriter(site);
   if (page.kind === "archive") {
@@ -135,7 +205,16 @@ export function pageJsonFromContent(site: CapturedSite, page: CapturedPage) {
       ],
     });
   }
-  const html = cleanHtml(page.contentHtml || page.extract?.mainHtml || "", rw);
+  // legal pages: the exact text, including collapsed/hidden parts; flagged so chat edits leave them alone
+  const html = cleanHtml(page.contentHtml || page.extract?.mainHtml || "", rw, { keepHidden: !!page.legal });
+  if (page.legal)
+    return baseJson(site, page, rw, {
+      legal: page.legal,
+      sections: [
+        { type: "hero", variant: "simple", heading: page.title, align: "left", spacing: "sm" },
+        { type: "richtext", html, width: "normal" },
+      ],
+    });
   if (page.kind === "post") return baseJson(site, page, rw, { html });
   return baseJson(site, page, rw, {
     sections: [
@@ -189,7 +268,33 @@ function readable<T extends object>(colors: T): T {
   return c as T;
 }
 
+/** Footer text lines that are not legal notices (legal lines are rendered separately, verbatim). */
+function withoutLegalLines(text: string, legalLines: string[]): string {
+  const legal = new Set(legalLines.map((l) => l.toLowerCase().replace(/\s+/g, " ").trim()));
+  return text
+    .split(/\n+/)
+    .filter((l) => !isLegalLine(l) && !legal.has(l.toLowerCase().replace(/\s+/g, " ").trim()))
+    .join("\n")
+    .trim();
+}
+
 const slashed = (p: string) => (p.endsWith("/") || /\.[a-z0-9]+$/i.test(p) ? p : `${p}/`);
+
+/** Pages and in-page anchors the new site will have. */
+function existingTargets(site: CapturedSite): { pages: Set<string>; anchors: Map<string, Set<string>> } {
+  const anchors = new Map<string, Set<string>>();
+  for (const p of site.pages) anchors.set(slashed(p.path), new Set((p.extract?.anchors ?? []).map((a) => a.id)));
+  return { pages: new Set(site.pages.map((p) => slashed(p.path))), anchors };
+}
+
+/** Internal links must point to a page that exists (and, for "/#id", to an anchor that page had). */
+function linkExists(href: string, t: ReturnType<typeof existingTargets>): boolean {
+  if (!href.startsWith("/") || href.startsWith("//")) return true; // external, mailto:, tel:
+  const [p, hash] = href.split("#");
+  const page = slashed((p || "/").split("?")[0]);
+  if (!t.pages.has(page)) return false;
+  return !hash || (t.anchors.get(page)?.has(decodeURIComponent(hash)) ?? false);
+}
 
 /**
  * Legal pages (Impressum, privacy policy, terms) that the original footer linked to must stay reachable:
@@ -225,6 +330,8 @@ export function writeRedirects(project: Project, site: CapturedSite): number {
       /* skip */
     }
   }
+  // redirects the original server already had (old addresses that still have visitors and links)
+  for (const r of site.redirects ?? []) if (r.from !== r.to && !/\s/.test(r.from)) rules.set(r.from, r.to);
   if (site.platform.wpRest || /wordpress/i.test(site.platform.name)) {
     rules.set("/feed/", "/rss.xml");
     rules.set("/feed", "/rss.xml");

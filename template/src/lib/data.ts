@@ -44,6 +44,29 @@ export function absoluteUrl(path: string): string {
   return origin + base + normalizePath(path);
 }
 
+const slug = (x: string) =>
+  x
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** The archive page of a category (e.g. /category/relatii/), when the site has one. */
+export function categoryUrl(name: string): string | null {
+  const s = slug(name);
+  const hit = pages.find((p) => p.kind === "archive" && (p.title.trim().toLowerCase() === name.trim().toLowerCase() || normalizePath(p.path).endsWith(`/${s}/`)));
+  return hit ? normalizePath(hit.path) : null;
+}
+
+/** Older and newer post next to this one (by date). */
+export function adjacentPosts(page: PageData): { prev?: PageData; next?: PageData } {
+  const list = posts();
+  const i = list.findIndex((p) => p.id === page.id);
+  if (i < 0) return {};
+  return { next: list[i - 1], prev: list[i + 1] };
+}
+
 export function formatDate(iso?: string): string {
   if (!iso) return "";
   try {

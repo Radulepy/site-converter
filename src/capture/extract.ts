@@ -1,3 +1,4 @@
+import type { MenuItem } from "./types.js";
 /**
  * Runs INSIDE the browser page (passed to page.evaluate). Must be self-contained.
  * Returns content blocks with stable ids, design tokens, navigation and footer.
@@ -322,6 +323,88 @@ export function extractPage(pageIndex: number) {
         .filter((l) => l.label && l.href)
         .slice(0, 20)
     : [];
+  // --- every link on the page and where it sits (for the site's link graph / knowledge tree)
+  const areaOf = (el: Element): string => {
+    if (footer?.contains(el)) return "footer";
+    if (el.closest("nav, [role=navigation]")) return header?.contains(el) || !el.closest("main, article, [role=main]") ? "nav" : "content";
+    if (header?.contains(el)) return "header";
+    if (el.closest("aside, [role=complementary]")) return "aside";
+    return "content";
+  };
+  const links: { href: string; text: string; area: string }[] = [];
+  const seenLinks = new Set<string>();
+  for (const a of Array.from(doc.querySelectorAll("a[href]")) as HTMLAnchorElement[]) {
+    const raw = (a.getAttribute("href") || "").trim();
+    if (!raw || raw === "#" || /^(javascript|mailto|tel|sms|data):/i.test(raw)) continue;
+    const href = abs(raw);
+    if (!href) continue;
+    const area = areaOf(a);
+    const key = `${area}|${href}`;
+    if (seenLinks.has(key)) continue;
+    seenLinks.add(key);
+    const img = a.querySelector("img") as HTMLImageElement | null;
+    links.push({ href, text: clean(a.innerText || a.getAttribute("aria-label") || a.title || img?.alt).slice(0, 120), area });
+    if (links.length >= 800) break;
+  }
+
+  // --- anchors: element ids that in-page links point to (one-page sites), plus section ids
+  const anchors: { id: string; y: number; linked: boolean }[] = [];
+  const addAnchor = (idv: string, el: Element | null, linked: boolean) => {
+    if (!idv || !el || anchors.some((x) => x.id === idv)) return;
+    anchors.push({ id: idv, y: rectOf(el).y, linked });
+  };
+  for (const a of Array.from(doc.querySelectorAll("a[href*='#']")) as HTMLAnchorElement[]) {
+    try {
+      const u = new URL(a.getAttribute("href") || "", location.href);
+      if (u.hash.length < 2 || u.pathname !== location.pathname) continue;
+      const h = decodeURIComponent(u.hash.slice(1));
+      addAnchor(h, doc.getElementById(h) || doc.getElementsByName(h)[0] || null, true);
+    } catch {
+      /* bad href */
+    }
+  }
+  sections.forEach((sec) => addAnchor((sec as HTMLElement).id, sec, false));
+
+  // --- full menu tree (submenus included), for the knowledge tree
+  const menuOf = (list: Element | null, depth: number): MenuItem[] =>
+    !list || depth > 3
+      ? []
+      : (Array.from(list.children).filter((li) => li.tagName === "LI") as HTMLElement[])
+          .map((li) => {
+            const a = li.querySelector("a") as HTMLAnchorElement | null;
+            return {
+              label: clean(a?.innerText || a?.getAttribute("aria-label")),
+              href: abs(a?.getAttribute("href")) || "",
+              children: menuOf(li.querySelector("ul, ol"), depth + 1),
+            };
+          })
+          .filter((m) => m.label);
+  const menu = navRoot ? menuOf(navRoot.querySelector("ul, ol"), 0) : [];
+
+  // --- footer, exactly: lines as shown (legal notices, company details), HTML, and linked badges (e.g. ANPC SAL)
+  const footerLines = footer
+    ? footer.innerText
+        .split(/\n+/)
+        .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
+        .filter(Boolean)
+        .slice(0, 120)
+    : [];
+  const footerBadges = footer
+    ? (Array.from(footer.querySelectorAll("a img")) as HTMLImageElement[])
+        .map((img) => {
+          const r = img.getBoundingClientRect();
+          return {
+            href: abs(img.closest("a")?.getAttribute("href")) || "",
+            src: imgSrc(img) || "",
+            alt: img.alt || "",
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+          };
+        })
+        .filter((b) => b.href && b.src)
+        .slice(0, 16)
+    : [];
+
   const meta = (sel: string) => doc.querySelector(sel)?.getAttribute("content") || "";
   const hints: string[] = [];
   const htmlStr = doc.documentElement.outerHTML.slice(0, 400000);
@@ -351,7 +434,17 @@ export function extractPage(pageIndex: number) {
     nav,
     logo: logoImg ? { src: imgSrc(logoImg), text: logoImg.alt } : siteTitleEl ? { text: clean(siteTitleEl.innerText) } : undefined,
     siteTitle: siteTitleEl ? clean(siteTitleEl.innerText) : undefined,
-    footer: { text: footer ? clean(footer.innerText).slice(0, 600) : "", links: footerLinks },
+    footer: {
+      text: footer ? clean(footer.innerText).slice(0, 600) : "",
+      links: footerLinks,
+      lines: footerLines,
+      html: footer && footer.innerHTML.length < 200000 ? sanitize(footer) : "",
+      badges: footerBadges,
+    },
+    links,
+    anchors,
+    menu,
+    viewport: meta('meta[name="viewport"]'),
     blocks,
     sectionCount: sections.length,
     mainHtml: root.innerHTML.length < 300000 ? sanitize(root) : "",

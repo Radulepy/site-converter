@@ -77,15 +77,24 @@ const stripTags = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * GET JSON from the WordPress API. Busy servers fail now and then (timeouts, 429 rate limits, 5xx):
+ * those are retried twice with a pause; 401/403/404 are final answers and are not retried.
+ */
 async function getJson(url: string): Promise<{ status: number; data?: any; totalPages?: number }> {
-  try {
-    const r = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, 30_000);
-    if (!r.ok) return { status: r.status };
-    const data = r.json();
-    return { status: r.status, data, totalPages: Number(r.headers.get("x-wp-totalpages") || "1") };
-  } catch (_e: any) {
-    return { status: 0 };
+  let status = 0;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, attempt * 1000));
+    try {
+      const r = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, 30_000);
+      status = r.status;
+      if (r.ok) return { status, data: r.json(), totalPages: Number(r.headers.get("x-wp-totalpages") || "1") };
+      if (status !== 429 && status < 500) return { status };
+    } catch {
+      status = 0; // network error, timeout or invalid JSON: try again
+    }
   }
+  return { status };
 }
 
 export async function detectWpRest(origin: string): Promise<{ api?: string; name?: string; description?: string; homeUrl?: string }> {

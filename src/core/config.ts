@@ -30,7 +30,10 @@ export const ConfigSchema = z.object({
   /** Max AI fix rounds per page */
   maxFixRounds: z.number().int().min(0).max(5).default(2),
   /** Max pages to capture (posts beyond this are still imported from WordPress) */
-  maxPages: z.number().int().min(1).max(2000).default(60),
+  /** Pages captured with screenshots; 0 = all pages (up to 2000) */
+  maxPages: z.number().int().min(0).max(2000).default(150),
+  /** Click depth from the homepage; 0 = unlimited */
+  maxDepth: z.number().int().min(0).max(50).default(0),
   /** Visual match target (%) below which AI fix rounds run */
   matchTarget: z.number().min(50).max(100).default(88),
   github: z.object({ token: z.string().optional(), owner: z.string().optional() }).optional(),

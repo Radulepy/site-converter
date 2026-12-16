@@ -16,6 +16,7 @@ export const common = {
   background: z.enum(["default", "muted", "primary", "dark"]).optional(),
   spacing: z.enum(["sm", "md", "lg"]).optional(),
   anchor: z.string().optional(),
+  extraAnchors: z.array(z.string()).optional(),
   eyebrow: z.string().optional(),
   heading: z.string().optional(),
   intro: z.string().optional(),

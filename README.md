@@ -26,6 +26,8 @@ npx site-converter convert https://your-website.com
 ## Features
 
 - **Works on any website:** WordPress first (reads the REST API for exact content, posts, categories, SEO meta), plus any other site through a real browser crawl.
+- **Scans the whole site, as deep as it goes:** a breadth-first crawl follows every internal link on every page (menus, content, footer) at any depth, screenshots every page on desktop and mobile, and compares every rebuilt page with its original.
+- **Knowledge tree:** a map of how the pages link to each other: click depth from the homepage, which pages are in the menu or footer, orphan pages, redirects. The AI gets it as context, the menu it proposes is checked against it, and after the build the report shows how many of the original links the new site kept (99% on our test site). One-page sites get their menu anchors mapped to the right sections.
 - **Looks like the original:** an AI designs each key page from **screenshots** (desktop and mobile) and the page's real content, then compares the result with the original and fixes differences (with a measured match score).
 - **Never invents content:** the AI references the captured text and images; code copies them exactly. Blog posts are imported directly, so a 500-post blog costs the same as a 5-post blog.
 - **Cheap:** typical sites cost about **$1–3** in AI usage. You see an estimate first and set a spending cap (default $5).
@@ -36,6 +38,8 @@ npx site-converter convert https://your-website.com
 - **SEO + GEO ready template:** responsive, accessible, structured data (Organization/LocalBusiness, WebPage, BlogPosting, BreadcrumbList, FAQPage), sitemap, `llms.txt`.
 - **Keeps your URLs** so search rankings carry over.
 - **Measurably faster:** images are resized and recompressed (camera and GPS data removed), and the report shows each key page's download size, requests and third-party domains before and after (on our WordPress test site the homepage went from 334 KB to 71 KB, −79%).
+- **Legal texts word for word:** terms and conditions, privacy policy, Impressum, cookie policy and the footer's legal lines (copyright, company and registration numbers, VAT, the ANPC SAL badge) are copied exactly, never redesigned or rewritten by the AI, protected from chat edits, and verified sentence by sentence after every build. The report adds notes for your lawyer, e.g. links to the closed EU ODR platform or a privacy policy that still mentions Google Analytics.
+- **Mobile and tablet checks:** every page is checked at 320, 390, 768 and 1024 px against WCAG 2.2 (no sideways scrolling at 320 px, tap targets of at least 24×24 px), Google's mobile-first indexing (same content on mobile) and the viewport rules, with the original's mobile view as a comparison.
 - **GDPR-friendly:** maps and videos load only after a click, YouTube uses its no-cookie player, fonts are self-hosted, and Google Analytics and similar trackers are reported but not copied (cookieless Plausible, Umami and Cloudflare analytics are kept). Legal pages (Impressum, privacy policy, terms) are always migrated and stay in the footer.
 - **Speaks the site's language:** buttons, menus, form messages and the 404 page come in the site's language (EN, RO, DE, FR, ES, IT, NL, PT). A wrong WordPress language setting (for example "en-US" on a Romanian site) is detected and corrected.
 - **SEO checks and redirects:** every page is checked for title, description, headings and alt text, and internal links that lead nowhere are listed. Old image URLs and `/feed/` redirect to the new ones (Netlify, Cloudflare Pages, Vercel), and an RSS feed is included.
@@ -77,7 +81,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Command | What it does |
 |---|---|
 | `site-converter` | Interactive menu |
-| `site-converter convert <url>` | Full conversion (`--out`, `--max-pages`, `--provider`, `--yes`, `--no-review`, `--resume`, `--no-cache`, `--json`) |
+| `site-converter convert <url>` | Full conversion (`--out`, `--max-pages` (0 = all, default 150), `--max-depth` (0 = unlimited), `--provider`, `--yes`, `--no-review`, `--resume`, `--no-cache`, `--json`) |
 | `site-converter edit [dir]` | Review, chat edits, undo, deploy an existing project |
 | `site-converter preview [dir]` | Build and open locally |
 | `site-converter deploy [dir]` | GitHub Pages, Vercel or ZIP (`--target github\|vercel\|zip`) |

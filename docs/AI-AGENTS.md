@@ -4,10 +4,10 @@ Site Converter uses four AI agents. Each one is a single Markdown file in [`agen
 
 | Agent | File | When it runs | Typical cost share |
 |---|---|---|---|
-| Site analyzer | `analyzer.md` | Once per site: brand colours, menu, footer, business details | small |
-| Page designer | `page-designer.md` | Once per key page (home, contact, unique layouts) | largest |
+| Site analyzer | `analyzer.md` | Once per site: brand colours, menu, footer, business details. Gets the knowledge tree (important pages, menu with submenus) and the exact legal texts (the most reliable source of business facts) | small |
+| Page designer | `page-designer.md` | Once per key page (home, contact, unique layouts). Gets the page's links (to keep) and its anchors (one-page menus). Legal pages are never sent to it | largest |
 | Page fixer | `page-fixer.md` | Only when a page's visual match is below the target (`matchTarget`, default 88%) | medium |
-| Site editor | `site-editor.md` | Each chat edit during review ("make the buttons green") | per edit |
+| Site editor | `site-editor.md` | Each chat edit during review ("make the buttons green"). Legal pages and legal footer lines are off limits unless the owner explicitly asks (enforced in code too) | per edit |
 
 ## The easy way: `site-converter agents`
 

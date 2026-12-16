@@ -6,5 +6,6 @@ const bg = s.background && s.background !== "default" ? `bg-${s.background}` : "
 const sp = s.spacing ? `spacing-${s.spacing}` : "";
 ---
 <section id={s.anchor} class={`section ${bg} ${sp} ${extra}`.trim()}>
+  {(s.extraAnchors || []).map((a: string) => <span id={a} class="sc-anchor" aria-hidden="true"></span>)}
   <slot />
 </section>

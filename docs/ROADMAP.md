@@ -11,6 +11,10 @@ Ordered by impact. Contributions welcome: open an issue before large changes.
 - [ ] **Forms backend**: pluggable form handlers (Resend, own endpoint, Formspree, Web3Forms, Netlify/Vercel forms) as a registry like deploy targets.
 - [x] **Redirects (step 1)**: old image URLs and `/feed/` → `_redirects` / `vercel.json`.
 - [ ] **Redirects (step 2)**: import the WordPress Redirection plugin's rules; meta-refresh pages for GitHub Pages.
+- [x] **Deep crawl + knowledge tree**: every link, every page screenshotted, link parity after the build, one-page anchor mapping.
+- [x] **Legal texts verbatim** with verification and lawyer notes; **responsive checks** (WCAG 2.2 reflow and target size, mobile parity).
+- [ ] **Old `.html` URLs** (static sites): keep `/page.html` addresses exactly instead of `/page.html/`.
+- [ ] **Interactive site map** in the report (zoomable graph view next to the tree).
 - [ ] **Alt-text agent** (`agents/alt-text.md`): describe images that have no alt text, in the site's language, with a cheap vision model (opt-in, owner reviews).
 - [ ] **Consent banner** for sites that must keep Google Analytics / Tag Manager (today they are reported, not copied).
 - [ ] **Sync new posts**: `site-converter sync` imports posts published on the old WordPress since the conversion.

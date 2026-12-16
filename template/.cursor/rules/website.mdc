@@ -41,8 +41,10 @@ Always run `npm run build` after a change and fix any error before you finish.
 6. **Accessibility and SEO:** every image needs a meaningful `alt` (empty only if decorative), one `h1` per page, headings in order, descriptions under 160 characters.
 7. **No tracking scripts without consent.** Analytics settings are in `site.json → analytics`; embeds (maps, videos) load only after the visitor clicks.
 8. **Forms** are visual only until `site.json → forms.endpoint` is set (Formspree, Web3Forms, Basin, your own backend…).
-9. **Credit line:** "Built with … by KronWeb.ro" can be removed by setting `"credit": false` in `site.json`.
-10. **Never commit secrets** (API keys, tokens) to this repository.
+9. **Legal texts are exact copies of the original.** Pages with `"legal"` in their JSON (terms, privacy policy, Impressum, cookie policy) and `footer.legal` / `footer.badges` in `site.json` must not be rewritten, shortened or translated. Change them only when the owner explicitly asks, and remind them to have legal texts checked by a lawyer.
+10. **Menu anchors** (`/#services`) point to a section's `anchor` id; keep ids when moving sections.
+11. **Credit line:** "Built with … by KronWeb.ro" can be removed by setting `"credit": false` in `site.json`.
+12. **Never commit secrets** (API keys, tokens) to this repository.
 
 ## Deploying
 

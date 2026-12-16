@@ -65,6 +65,17 @@ export async function undoLast(project: Project): Promise<string | null> {
   return versions[0].message;
 }
 
+/** Words that show the owner explicitly wants to change a legal text. */
+const LEGAL_REQUEST =
+  /\b(legal|impressum|imprint|privacy|datenschutz|gdpr|dsgvo|rgpd|terms|termeni|conditii|condiții|agb|cookie|confidentialitate|confidențialitate|anpc|copyright|cui|vat|ust|disclaimer|haftungsausschluss|widerruf)\b/i;
+
+function mentionsPage(instruction: string, page: { path?: string; title?: string }): boolean {
+  const i = instruction.toLowerCase();
+  return (
+    (!!page.path && page.path !== "/" && i.includes(page.path.toLowerCase())) || (!!page.title && page.title.length > 3 && i.includes(page.title.toLowerCase()))
+  );
+}
+
 function originOf(url: string | undefined): string {
   try {
     return new URL(url || "https://example.com").origin;
@@ -124,6 +135,7 @@ export async function applyEdit(opts: {
   // AI output is untrusted: sanitize HTML, links, media and CSS before writing
   const rw = makeRewriter({ origin: originOf(site.url), media: {} });
   let contrastNote = "";
+  const asksLegal = LEGAL_REQUEST.test(opts.instruction);
   const changed: string[] = [];
   if (edit.site) {
     const s = edit.site;
@@ -136,7 +148,10 @@ export async function applyEdit(opts: {
     for (const k of ["name", "description"] as const) if (s[k] !== undefined) site[k] = s[k];
     if (s.nav) site.nav = s.nav.map((n) => ({ label: n.label, href: rw.link(n.href) }));
     if (s.footer) {
+      const keepLegal = { legal: site.footer?.legal, badges: site.footer?.badges };
       site.footer = { ...site.footer, ...s.footer };
+      // legal footer lines and badges are exact copies: only an explicit request may change them
+      if (!asksLegal) Object.assign(site.footer, keepLegal);
       if (s.footer.text !== undefined) site.footer.text = cleanHtml(s.footer.text, rw);
       if (s.footer.links) site.footer.links = s.footer.links.map((l) => ({ label: l.label, href: rw.link(l.href) }));
     }
@@ -144,10 +159,15 @@ export async function applyEdit(opts: {
     project.writeJson(project.siteJsonPath, site);
     changed.push("site.json");
   }
+  let legalNote = "";
   for (const pe of edit.pages || []) {
     const file = project.pageFile(pe.id);
     if (!fs.existsSync(file)) continue;
     const page = project.readJson(file);
+    if (page.legal && !asksLegal && !mentionsPage(opts.instruction, page)) {
+      legalNote = ` (legal page ${page.path} was left unchanged: legal texts are exact copies; ask explicitly to edit them)`;
+      continue;
+    }
     for (const k of ["title", "description"] as const) if (pe[k] !== undefined) page[k] = pe[k];
     if (pe.sections !== undefined) page.sections = sanitizeSpec(pe.sections, rw);
     if (pe.html !== undefined) page.html = cleanHtml(pe.html, rw);
@@ -156,5 +176,5 @@ export async function applyEdit(opts: {
     changed.push(`pages/${pe.id}.json`);
   }
   if (changed.length) await saveVersion(project, `Edit: ${edit.summary}`.slice(0, 200));
-  return { summary: edit.summary + contrastNote, changed };
+  return { summary: edit.summary + contrastNote + legalNote, changed };
 }

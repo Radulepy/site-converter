@@ -14,6 +14,8 @@ export interface AuditResult {
   issues: AuditIssue[];
   /** Internal links that lead to a page the new site doesn't have (404) */
   brokenLinks: { href: string; from: string[] }[];
+  /** Links to "#something" that doesn't exist on the target page (menus of one-page sites, tables of contents) */
+  brokenAnchors: { href: string; from: string[] }[];
 }
 
 function htmlFiles(dir: string, out: string[] = []): string[] {
@@ -57,6 +59,8 @@ export function auditSite(project: Project): AuditResult {
   const dist = project.distDir;
   const issues: AuditIssue[] = [];
   const broken = new Map<string, Set<string>>();
+  const ids = new Map<string, Set<string>>();
+  const hashLinks: { from: string; target: string; id: string; href: string }[] = [];
   const files = htmlFiles(dist).filter((f) => !/[\\/]404(\.html|[\\/]index\.html)$/.test(f));
   for (const file of files) {
     const page = pagePathOf(dist, file);
@@ -79,6 +83,34 @@ export function auditSite(project: Project): AuditResult {
     const noAlt = $("img:not([alt])").length;
     if (noAlt) add("warn", `${noAlt} image${noAlt > 1 ? "s" : ""} without alt text.`);
 
+    ids.set(
+      page,
+      new Set(
+        $("[id]")
+          .map((_, el) => $(el).attr("id"))
+          .get(),
+      ),
+    );
+    $("a[href*='#']").each((_, a) => {
+      const href = $(a).attr("href") || "";
+      const i = href.indexOf("#");
+      const id = href.slice(i + 1);
+      if (!id || id === "main" || href.startsWith("//") || /^[a-z]+:/i.test(href)) return;
+      let target = page;
+      if (i > 0) {
+        try {
+          target = decodeURI(new URL(href.slice(0, i), `http://site.local${page}`).pathname);
+          if (!target.endsWith("/") && !/\.[a-z0-9]{2,5}$/i.test(target)) target += "/";
+        } catch {
+          return;
+        }
+      }
+      try {
+        hashLinks.push({ from: page, target, id: decodeURIComponent(id), href });
+      } catch {
+        hashLinks.push({ from: page, target, id, href });
+      }
+    });
     $("a[href]").each((_, a) => {
       const href = $(a).attr("href") || "";
       if (!href.startsWith("/") || href.startsWith("//")) return;
@@ -89,5 +121,13 @@ export function auditSite(project: Project): AuditResult {
     });
   }
   const brokenLinks = [...broken].map(([href, from]) => ({ href, from: [...from].slice(0, 10) })).sort((a, b) => b.from.length - a.from.length);
-  return { pages: files.length, issues, brokenLinks };
+  const anchorMap = new Map<string, Set<string>>();
+  for (const h of hashLinks) {
+    const targetIds = ids.get(h.target);
+    if (!targetIds || targetIds.has(h.id)) continue; // missing pages are reported as broken links
+    if (!anchorMap.has(h.href)) anchorMap.set(h.href, new Set());
+    anchorMap.get(h.href)!.add(h.from);
+  }
+  const brokenAnchors = [...anchorMap].map(([href, from]) => ({ href, from: [...from].slice(0, 10) }));
+  return { pages: files.length, issues, brokenLinks, brokenAnchors };
 }

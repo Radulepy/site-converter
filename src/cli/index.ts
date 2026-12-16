@@ -103,7 +103,8 @@ program
   .argument("[url]", "website to convert")
   .description("Convert a website into a fast static site (capture → AI rebuild → review → deploy)")
   .option("-o, --out <dir>", "output folder")
-  .option("-m, --max-pages <n>", "maximum pages to capture", (v) => parseInt(v, 10))
+  .option("-m, --max-pages <n>", "pages to capture with screenshots (0 = all, default 150)", (v) => parseInt(v, 10))
+  .option("-d, --max-depth <n>", "clicks from the homepage to follow (0 = unlimited, default)", (v) => parseInt(v, 10))
   .option("-p, --provider <id>", "AI provider: anthropic | openai | google | xai | local | mock")
   .option("-y, --yes", "no questions (use defaults)")
   .option("--no-open", "don't open the browser")
@@ -119,6 +120,7 @@ program
     const code = await convertCommand(url, {
       out: o.out,
       maxPages: o.maxPages,
+      maxDepth: o.maxDepth,
       provider: o.provider as ProviderId,
       yes: o.yes,
       open: o.open,

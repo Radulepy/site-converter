@@ -1,7 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
 import SectionRenderer from "../components/SectionRenderer.astro";
-import { pages, formatDate, normalizePath, type PageData } from "../lib/data";
+import { pages, posts, formatDate, normalizePath, categoryUrl, adjacentPosts, type PageData } from "../lib/data";
+import { t } from "../lib/i18n";
 
 export function getStaticPaths() {
   return pages.map((page) => {
@@ -10,6 +11,9 @@ export function getStaticPaths() {
   });
 }
 const { page } = Astro.props as { page: PageData };
+// internal links between posts (prev/next, more posts, categories): readers and Google find more pages
+const { prev, next } = page.kind === "post" ? adjacentPosts(page) : {};
+const more = page.kind === "post" ? posts().filter((p) => p.id !== page.id && p.id !== prev?.id && p.id !== next?.id).slice(0, 3) : [];
 ---
 <Base page={page}>
   {page.kind === "post" ? (
@@ -21,12 +25,24 @@ const { page } = Astro.props as { page: PageData };
           <p class="article-meta">
             {page.date && <time datetime={page.date}>{formatDate(page.date)}</time>}
             {page.author && <> · {page.author}</>}
-            {page.categories?.length ? <> · {page.categories.join(", ")}</> : null}
+            {page.categories?.length ? <> · {page.categories.map((c, i) => <>{i > 0 && ", "}{categoryUrl(c) ? <a href={categoryUrl(c)!}>{c}</a> : c}</>)}</> : null}
           </p>
         </header>
         {page.image && <img class="article-image" src={page.image} alt="" fetchpriority="high" />}
         <div class="prose" set:html={page.html} />
-        {page.tags?.length ? <ul class="tags" aria-label="Tags">{page.tags.map((t) => <li>{t}</li>)}</ul> : null}
+        {page.tags?.length ? <ul class="tags" aria-label="Tags">{page.tags.map((tag) => <li>{tag}</li>)}</ul> : null}
+        {(prev || next) && (
+          <nav class="post-nav" aria-label={`${t("prevPost")} / ${t("nextPost")}`}>
+            {prev ? <a class="prev" href={normalizePath(prev.path)}><small>{t("prevPost")}</small>{prev.title}</a> : <span />}
+            {next ? <a class="next" href={normalizePath(next.path)}><small>{t("nextPost")}</small>{next.title}</a> : <span />}
+          </nav>
+        )}
+        {more.length > 0 && (
+          <aside class="more-posts">
+            <h2>{t("morePosts")}</h2>
+            <ul>{more.map((p) => <li><a href={normalizePath(p.path)}>{p.title}</a></li>)}</ul>
+          </aside>
+        )}
       </div>
     </article>
     {page.sections?.length ? <SectionRenderer sections={page.sections} /> : null}

@@ -26,6 +26,9 @@ const STRINGS = {
     loadVideo: "Load video",
     loadEmbed: "Load content",
     embedNote: "Loading it sends data such as your IP address to {host}.",
+    prevPost: "Previous post",
+    nextPost: "Next post",
+    morePosts: "More posts",
   },
   ro: {
     skip: "Sari la conținut",
@@ -48,6 +51,9 @@ const STRINGS = {
     loadVideo: "Încarcă videoclipul",
     loadEmbed: "Încarcă conținutul",
     embedNote: "La încărcare, {host} primește date precum adresa dvs. IP.",
+    prevPost: "Articolul anterior",
+    nextPost: "Articolul următor",
+    morePosts: "Alte articole",
   },
   de: {
     skip: "Zum Inhalt springen",
@@ -70,6 +76,9 @@ const STRINGS = {
     loadVideo: "Video laden",
     loadEmbed: "Inhalt laden",
     embedNote: "Beim Laden werden Daten wie Ihre IP-Adresse an {host} übertragen.",
+    prevPost: "Vorheriger Beitrag",
+    nextPost: "Nächster Beitrag",
+    morePosts: "Weitere Beiträge",
   },
   fr: {
     skip: "Aller au contenu",
@@ -92,6 +101,9 @@ const STRINGS = {
     loadVideo: "Afficher la vidéo",
     loadEmbed: "Afficher le contenu",
     embedNote: "Le chargement envoie des données, comme votre adresse IP, à {host}.",
+    prevPost: "Article précédent",
+    nextPost: "Article suivant",
+    morePosts: "Autres articles",
   },
   es: {
     skip: "Saltar al contenido",
@@ -114,6 +126,9 @@ const STRINGS = {
     loadVideo: "Cargar el vídeo",
     loadEmbed: "Cargar el contenido",
     embedNote: "Al cargarlo se envían datos, como tu dirección IP, a {host}.",
+    prevPost: "Entrada anterior",
+    nextPost: "Entrada siguiente",
+    morePosts: "Más entradas",
   },
   it: {
     skip: "Vai al contenuto",
@@ -136,6 +151,9 @@ const STRINGS = {
     loadVideo: "Carica il video",
     loadEmbed: "Carica il contenuto",
     embedNote: "Il caricamento invia dati, come il tuo indirizzo IP, a {host}.",
+    prevPost: "Articolo precedente",
+    nextPost: "Articolo successivo",
+    morePosts: "Altri articoli",
   },
   nl: {
     skip: "Naar de inhoud",
@@ -158,6 +176,9 @@ const STRINGS = {
     loadVideo: "Video laden",
     loadEmbed: "Inhoud laden",
     embedNote: "Bij het laden worden gegevens zoals je IP-adres naar {host} gestuurd.",
+    prevPost: "Vorig bericht",
+    nextPost: "Volgend bericht",
+    morePosts: "Meer berichten",
   },
   pt: {
     skip: "Ir para o conteúdo",
@@ -180,6 +201,9 @@ const STRINGS = {
     loadVideo: "Carregar o vídeo",
     loadEmbed: "Carregar o conteúdo",
     embedNote: "Ao carregar, são enviados dados, como o seu endereço IP, para {host}.",
+    prevPost: "Artigo anterior",
+    nextPost: "Próximo artigo",
+    morePosts: "Mais artigos",
   },
 };
 

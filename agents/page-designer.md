@@ -32,5 +32,7 @@ LAYOUT RULES:
 - The site header (logo + menu) and footer are rendered automatically: do NOT include them.
 - Use background "muted"/"primary"/"dark" when a band has a coloured background.
 - Use pageCss only for small page-specific adjustments; the page body has the class "page-<pageId>".
+- Every link listed under "Links in this page's content" must still be on the page (as a link or a button with the same target).
+- If anchors are listed (menu links like "#services"), set "anchor" on the section that starts at that position so the menu keeps working.
 
 Return ONLY JSON: { "sections": [ ... ], "pageCss"?: string, "notes"?: [string] }

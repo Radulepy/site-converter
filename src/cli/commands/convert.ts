@@ -18,6 +18,7 @@ import { setupCommand } from "./setup.js";
 export interface ConvertOptions {
   out?: string;
   maxPages?: number;
+  maxDepth?: number;
   provider?: string;
   yes?: boolean;
   open?: boolean;
@@ -54,6 +55,7 @@ async function convertJson(url: string, opts: ConvertOptions, cfg: Config): Prom
       outDir: path.resolve(opts.out || `${host.replace(/[^a-z0-9.-]/gi, "-")}-site`),
       config: cfg,
       maxPages: opts.maxPages,
+      maxDepth: opts.maxDepth,
       aiCache: opts.cache !== false,
       reuseCapture: opts.resume,
       onEvent: (e) => out(e.type === "built" ? { ...e, result: { ...e.result, preview: undefined } } : e),
@@ -191,6 +193,7 @@ export async function convertCommand(urlArg: string | undefined, opts: ConvertOp
       outDir: out,
       config: cfg,
       maxPages: opts.maxPages,
+      maxDepth: opts.maxDepth,
       onEvent,
       keepPreview: opts.review !== false,
       aiCache: opts.cache !== false,
@@ -227,7 +230,16 @@ export async function convertCommand(urlArg: string | undefined, opts: ConvertOp
           ? `${c.dim("Images")} ${res.images.optimized} optimized: ${formatBytes(res.images.bytesBefore)} → ${formatBytes(res.images.bytesAfter)}`
           : "",
         res.audit
-          ? `${c.dim("SEO")}    ${res.audit.pages} pages checked · ${res.audit.issues.length} notes · ${res.audit.brokenLinks.length} broken links`
+          ? `${c.dim("SEO")}    ${res.audit.pages} pages checked · ${res.audit.issues.length} notes · ${res.audit.brokenLinks.length} broken links${res.audit.brokenAnchors.length ? ` · ${res.audit.brokenAnchors.length} broken #anchors` : ""}`
+          : "",
+        res.graph
+          ? `${c.dim("Map")}    ${res.graph.stats.pages} pages, ${res.graph.stats.links} links, deepest ${res.graph.stats.maxDepth} clicks${res.links?.checked ? ` · ${Math.round((res.links.kept / res.links.checked) * 100)}% of links kept` : ""}${res.graph.onePage ? " · one-page site" : ""}`
+          : "",
+        res.legal && (res.legal.pages.length || res.legal.footer.lines)
+          ? `${c.dim("Legal")}  ${res.legal.pages.filter((x) => x.kept === x.sentences).length}/${res.legal.pages.length} legal pages word for word${res.legal.footer.lines ? ` · footer ${res.legal.footer.kept}/${res.legal.footer.lines} lines` : ""}${res.legal.notes.length ? ` · ${res.legal.notes.length} notes for your lawyer` : ""}`
+          : "",
+        res.responsive
+          ? `${c.dim("Mobile")} ${res.responsive.pagesChecked} pages at ${res.responsive.widths.join("/")} px: ${res.responsive.overflow320.length} too wide, ${res.responsive.smallTargets.reduce((a, b) => a + b.count, 0)} small tap targets${res.responsive.original.overflow.length || res.responsive.original.smallTargets ? ` (original: ${res.responsive.original.overflow.length} too wide, ${res.responsive.original.smallTargets} small targets)` : ""}`
           : "",
         `AI cost: ${c.usd(res.costUsd)} ${c.dim(`(${res.tokens.input.toLocaleString()} in / ${res.tokens.output.toLocaleString()} out tokens${res.totalCostUsd > res.costUsd + 0.005 ? `; ${c.usd(res.totalCostUsd)} in total for this website` : ""})`)}`,
         `Report: ${c.dim(r.reportPath ?? "")}`,

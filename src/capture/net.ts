@@ -75,7 +75,8 @@ export function isCrawlable(u: string, origin: string): boolean {
     const url = new URL(u);
     const o = new URL(origin);
     if (url.host.replace(/^www\./, "") !== o.host.replace(/^www\./, "")) return false;
-    if (url.search && /[?&](p|page_id|s|replytocom|add-to-cart)=/.test(url.search)) return false;
+    // API calls, search results, comment replies and shop actions are not pages
+    if (url.search && /[?&](p|page_id|s|replytocom|add-to-cart|rest_route)=/.test(url.search)) return false;
     return !SKIP_PATH.test(url.pathname);
   } catch {
     return false;

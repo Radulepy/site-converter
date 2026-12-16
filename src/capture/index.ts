@@ -5,8 +5,11 @@ import { launchBrowser } from "../core/browser.js";
 import { downscalePng } from "../core/image.js";
 import { readFromSources, type SourceItem } from "../sources/index.js";
 import { extractPage } from "./extract.js";
+import { buildSiteGraph } from "./graph.js";
 import { resolveLanguage } from "./lang.js";
+import { collectLegal, type LegalRecord, legalTypeOf } from "./legal.js";
 import { isCrawlable, LEGAL_PATH, normalizeUrl, pageId, readSitemaps, urlPath } from "./net.js";
+import { checkResponsive, hiddenTexts, type ResponsiveResult } from "./responsive.js";
 import { detectTrackers, trackWeight } from "./weight.js";
 
 export { LEGAL_PATH };
@@ -16,9 +19,15 @@ import type { CapturedPage, CapturedSite, PageExtract, Shot } from "./types.js";
 export interface CaptureOptions {
   url: string;
   workDir: string;
+  /** Pages to capture with screenshots; 0 = all (up to 2000) */
   maxPages: number;
+  /** Click depth from the homepage; 0 = unlimited */
+  maxDepth?: number;
   onStatus?: (msg: string) => void;
 }
+
+/** Safety limit when "all pages" is asked for (calendars and filters can generate endless URLs). */
+export const HARD_PAGE_LIMIT = 2000;
 
 export const DESKTOP = { width: 1366, height: 900 };
 export const MOBILE = { width: 390, height: 844 };
@@ -154,33 +163,60 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
     log(`${src.platform} found: ${src.items.length} public items${src.skipped.length ? `, ${src.skipped.length} private/unreadable skipped` : ""}`);
   }
 
-  // 2) URL list: home → menu → WordPress pages → sitemap → posts
+  // 2) Deep crawl, breadth-first: every internal link on every page, at any depth, up to the page limit.
+  //    Order: legal pages first (they must survive the limit), then by click depth from the homepage,
+  //    then pages only known from the platform API or sitemaps (not linked anywhere: orphans).
   log("Reading sitemaps…");
   const sitemapUrls = await readSitemaps(origin);
   const browser: Browser = await launchBrowser();
   const desktop: BrowserContext = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1, ignoreHTTPSErrors: true, locale: "en-US" });
   const mobile: BrowserContext = await browser.newContext({ viewport: MOBILE, deviceScaleFactor: 1, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true });
 
-  const ordered: string[] = [];
-  const SAMPLE_POSTS = 3; // posts share one layout: screenshot a few, import the rest from WordPress
-  let postsQueued = 0;
-  const add = (u?: string) => {
+  const maxPages = opts.maxPages > 0 ? opts.maxPages : HARD_PAGE_LIMIT;
+  const maxDepth = opts.maxDepth && opts.maxDepth > 0 ? opts.maxDepth : Number.POSITIVE_INFINITY;
+  const UNLINKED = 1000; // depth for pages known only from sitemaps / the platform API
+  type QItem = { url: string; path: string; depth: number };
+  const known = new Map<string, QItem>(); // every page path seen (queued, captured or failed)
+  const queue: QItem[] = [];
+  const discover = (u: string | undefined, depth: number) => {
     if (!u || !isCrawlable(u, origin)) return;
-    const p = urlPath(u);
-    if (wpByPath.get(p)?.type === "post") {
-      if (postsQueued >= SAMPLE_POSTS || ordered.some((o) => urlPath(o) === p)) return;
-      postsQueued++;
+    let p: string;
+    try {
+      p = urlPath(u);
+    } catch {
+      return;
     }
-    const full = origin + encodeURI(p).replace(/%25/g, "%");
-    if (!ordered.some((o) => urlPath(o) === p)) ordered.push(full);
+    const prev = known.get(p);
+    if (prev) {
+      if (depth < prev.depth) prev.depth = depth; // found closer to the homepage while still queued
+      return;
+    }
+    if (depth > maxDepth && depth < UNLINKED) return;
+    const item = { url: origin + encodeURI(p).replace(/%25/g, "%"), path: p, depth };
+    known.set(p, item);
+    queue.push(item);
   };
-  add(start);
+  const takeNext = (): QItem | undefined => {
+    let best = -1;
+    for (let i = 0; i < queue.length; i++) {
+      if (best < 0) {
+        best = i;
+        continue;
+      }
+      const a = queue[i],
+        b = queue[best];
+      const la = LEGAL_PATH.test(a.path),
+        lb = LEGAL_PATH.test(b.path);
+      if (la !== lb ? la : a.depth < b.depth) best = i;
+    }
+    return best < 0 ? undefined : queue.splice(best, 1)[0];
+  };
+  site.redirects = [];
 
   try {
     let index = 0;
-    const captureOne = async (u: string): Promise<CapturedPage | null> => {
-      const p = urlPath(u);
-      const id = pageId(p);
+    const captureOne = async (u: string, depth: number): Promise<CapturedPage | null> => {
+      let p = urlPath(u);
       const pageIdx = index++;
       const page = await desktop.newPage();
       const weight = trackWeight(page, new URL(origin).hostname);
@@ -190,11 +226,18 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
           site.skipped.push({ url: u, reason: `HTTP ${resp?.status() ?? "no response"}` });
           return null;
         }
+        // server redirects are part of the site's structure (and become redirects on the new site)
         const finalPath = urlPath(page.url());
-        if (finalPath !== p && ordered.some((o) => urlPath(o) === finalPath)) {
-          site.skipped.push({ url: u, reason: `redirects to ${finalPath}` });
-          return null;
+        if (finalPath !== p && isCrawlable(page.url(), origin)) {
+          site.redirects!.push({ from: p, to: finalPath });
+          if (known.has(finalPath) && known.get(finalPath) !== known.get(p)) {
+            site.skipped.push({ url: u, reason: `redirects to ${finalPath}` });
+            return null;
+          }
+          known.set(finalPath, { url: page.url(), path: finalPath, depth });
+          p = finalPath;
         }
+        const id = pageId(p);
         await preparePage(page);
         const ex = (await page.evaluate(inBrowser(extractPage, pageIdx))) as unknown as PageExtract;
         if (pageIdx === 0) site.analytics = (await page.evaluate(inBrowser(findCookielessAnalytics)).catch(() => undefined)) as any;
@@ -203,10 +246,17 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
         if (pageIdx === 0) site.trackers = detectTrackers(w8.urls);
         const mp = await mobile.newPage();
         let mShot: Shot | undefined;
+        let responsive: CapturedPage["responsive"];
         try {
-          await mp.goto(u, { waitUntil: "load", timeout: 45_000 });
+          await mp.goto(page.url(), { waitUntil: "load", timeout: 45_000 });
           await preparePage(mp);
           mShot = await takeShots(mp, shotsDir, `${id}.mobile`, MOBILE, 1500, 3);
+          // the original's mobile view, by the same rules the new site is checked with
+          const texts = ex.blocks.filter((b) => b.tag === "heading" || b.tag === "text").map((b) => b.text || "");
+          responsive = {
+            mobile: (await mp.evaluate(inBrowser(checkResponsive))) as unknown as ResponsiveResult,
+            hiddenOnMobile: (await mp.evaluate(inBrowser(hiddenTexts, texts.slice(0, 300)))) as unknown as string[],
+          };
         } catch (e: any) {
           site.warnings.push(`Mobile screenshot failed for ${p}: ${e?.message || e}`);
         } finally {
@@ -215,7 +265,7 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
         const w = wpByPath.get(p);
         const cp: CapturedPage = {
           id,
-          url: u,
+          url: page.url(),
           path: p,
           kind: "page",
           title: w?.seoTitle && pageIdx === 0 ? w.seoTitle : w?.title || ex.title.split(/\s[|–—-]\s/)[0] || ex.title,
@@ -231,6 +281,8 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
           extract: ex,
           shots: { desktop: dShot, mobile: mShot },
           weight: { bytes: w8.bytes, requests: w8.requests, thirdParties: w8.thirdParties },
+          depth,
+          responsive,
         };
         cp.kind = classifyKind(p, ex, w, wp.pageForPosts);
         cp.layoutKey = layoutKeyFor(cp);
@@ -245,7 +297,8 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
 
     // home first: gives nav, footer, tokens, platform hints
     log("Capturing the homepage…");
-    const home = await captureOne(start);
+    known.set(urlPath(start), { url: start, path: urlPath(start), depth: 0 });
+    const home = await captureOne(start, 0);
     if (!home) {
       const why =
         site.skipped
@@ -263,40 +316,55 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
     site.favicon = hx.favicon;
     site.nav = hx.nav.filter((n) => isCrawlable(n.href, origin) || /^https?:/.test(n.href));
     site.footer = hx.footer;
+    site.menu = hx.menu;
     site.tokens = hx.tokens;
     if (!wp.ok && hx.hints.length) site.platform = { name: hx.hints[0], evidence: hx.hints, wpRest: false };
     const builder = hx.hints.find((h) => ["elementor", "divi", "wpbakery", "gutenberg"].includes(h));
     if (builder) site.platform.pageBuilder = builder;
     if (hx.hints.includes("woocommerce")) site.warnings.push("WooCommerce shop detected: shop, cart and checkout pages are skipped (not supported yet).");
 
-    site.nav.forEach((n) => add(n.href));
-    for (const it of wp.items.filter((i) => i.type === "page")) add(it.link);
-    for (const it of wp.items.filter((i) => i.type !== "page" && i.type !== "post")) add(it.link);
-    sitemapUrls.forEach(add);
-    for (const it of wp.items.filter((i) => i.type === "post")) add(it.link);
-    hx.blocks.filter((b) => b.href).forEach((b) => add(b.href));
-    hx.footer.links.forEach((l) => add(l.href));
+    for (const l of hx.links ?? []) discover(l.href, 1);
+    for (const n of site.nav) discover(n.href, 1);
+    for (const l of hx.footer.links) discover(l.href, 1);
+    for (const it of wp.items) discover(it.link, UNLINKED);
+    for (const u of sitemapUrls) discover(u, UNLINKED);
 
-    // legal pages (Impressum, privacy policy, terms…) must survive the page limit
-    const others = ordered.filter((u) => urlPath(u) !== "/");
-    const legal = others.filter((u) => LEGAL_PATH.test(urlPath(u)));
-    const rest = [...legal, ...others.filter((u) => !legal.includes(u))].slice(0, Math.max(0, opts.maxPages - 1));
-    const total = rest.length + 1;
-    let done = 1;
-    const queue = [...rest];
+    let captured = 1;
+    let inFlight = 0;
     const worker = async () => {
-      while (queue.length) {
-        const u = queue.shift()!;
-        log(`Capturing pages ${done + 1}/${total}: ${urlPath(u)}`);
-        const cp = await captureOne(u);
-        if (cp) site.pages.push(cp);
-        done++;
+      for (;;) {
+        if (captured + inFlight >= maxPages) {
+          if (inFlight === 0) return;
+          await new Promise((r) => setTimeout(r, 100));
+          continue;
+        }
+        const item = takeNext();
+        if (!item) {
+          if (inFlight === 0) return;
+          await new Promise((r) => setTimeout(r, 100));
+          continue;
+        }
+        inFlight++;
+        try {
+          log(`Capturing page ${captured + inFlight}${queue.length ? ` (${queue.length} more found)` : ""}: ${item.path}`);
+          const cp = await captureOne(item.url, item.depth >= UNLINKED ? -1 : item.depth);
+          if (cp) {
+            site.pages.push(cp);
+            captured++;
+            const d = item.depth >= UNLINKED ? UNLINKED : item.depth + 1;
+            for (const l of cp.extract?.links ?? []) discover(l.href, d);
+          }
+        } finally {
+          inFlight--;
+        }
       }
     };
-    await Promise.all([worker(), worker()]);
-    const dropped = ordered.length - 1 - rest.length;
-    if (dropped > 0)
-      site.warnings.push(`${dropped} more pages were found but not captured (limit ${opts.maxPages}). Raise "maxPages" in settings to include them.`);
+    await Promise.all([worker(), worker(), worker()]);
+    site.crawl = { limit: maxPages, maxDepth: Number.isFinite(maxDepth) ? maxDepth : 0, notCaptured: queue.map((q) => q.path).slice(0, 500) };
+    if (queue.length)
+      site.warnings.push(
+        `${queue.length} more pages were found but not captured (limit ${maxPages}). Raise "maxPages" in settings (0 = everything) or use --max-pages to include them.`,
+      );
   } finally {
     await browser.close();
   }
@@ -342,6 +410,31 @@ export async function captureSite(opts: CaptureOptions): Promise<CapturedSite> {
   // stable order: home, pages, contact, archive, posts by date
   const rank = { home: 0, page: 1, contact: 2, archive: 3, post: 4 } as const;
   site.pages.sort((a, b) => rank[a.kind] - rank[b.kind] || (b.date || "").localeCompare(a.date || "") || a.path.localeCompare(b.path));
+  // legal pages: exact text, never redesigned (pages without platform content keep their exact main HTML)
+  for (const p of site.pages) {
+    const type = legalTypeOf(p.path, p.title);
+    if (!type) continue;
+    p.legal = type;
+    if (!p.contentHtml && p.extract?.mainHtml) p.contentHtml = p.extract.mainHtml;
+  }
+  const legal = collectLegal(site);
+  writeLegalRecord(opts.workDir, legal);
+  if (legal.pages.length || legal.footer.lines.length)
+    log(`Saved ${legal.pages.length} legal pages and ${legal.footer.lines.length} legal footer lines word for word.`);
+
   fs.writeFileSync(path.join(opts.workDir, "capture.json"), JSON.stringify(site, null, 2));
+  // the knowledge tree: how the pages link to each other
+  const graph = buildSiteGraph(site);
+  fs.writeFileSync(path.join(opts.workDir, "site-graph.json"), JSON.stringify(graph, null, 2));
+  log(`Mapped ${graph.stats.pages} pages and ${graph.stats.links} links (deepest page: ${graph.stats.maxDepth} clicks from home).`);
   return site;
+}
+
+/** .site-converter/legal.json plus one readable .txt per legal page (for review by a lawyer). */
+export function writeLegalRecord(workDir: string, legal: LegalRecord): void {
+  fs.writeFileSync(path.join(workDir, "legal.json"), JSON.stringify(legal, null, 2));
+  const dir = path.join(workDir, "legal");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const p of legal.pages) fs.writeFileSync(path.join(dir, `${pageId(p.path)}.txt`), `${p.title}\n${p.path}\n\n${p.text}\n`);
+  if (legal.footer.lines.length) fs.writeFileSync(path.join(dir, "footer.txt"), `${legal.footer.lines.join("\n")}\n`);
 }

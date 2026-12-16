@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { type Agent, type AgentSet, loadAgents } from "../agents/index.js";
 import { type AIClient, type AIImage, CostCapError, estimateImageTokens, estimateTextTokens } from "../ai/client.js";
+import { buildSiteGraph, pageLinksForAI, type SiteGraph, structureForAI } from "../capture/graph.js";
 import { DESKTOP, inBrowser, MOBILE, takeShots } from "../capture/index.js";
+import { collectLegal, privacyNotes } from "../capture/legal.js";
 import type { CapturedPage, CapturedSite, Shot } from "../capture/types.js";
 import { formatBytes, type PageWeight, PRIVACY_FRIENDLY, trackWeight } from "../capture/weight.js";
 import { launchBrowser } from "../core/browser.js";
@@ -11,6 +13,16 @@ import { similarity } from "../core/image.js";
 import type { Project } from "../core/project.js";
 import { type AuditResult, auditSite } from "./audit.js";
 import { buildSite, type PreviewServer, startPreview } from "./build.js";
+import {
+  checkSiteResponsive,
+  embedsUsed,
+  type LegalCheck,
+  type LinkParity,
+  linkParity,
+  type ResponsiveSummary,
+  summarizeResponsive,
+  verifyLegal,
+} from "./checks.js";
 import { buildSiteJson, downloadSiteAssets, pageJsonFromContent, pageJsonFromSpec, writeProjectData, writeRedirects } from "./compose.js";
 import { type OptimizeResult, optimizeImages } from "./optimize.js";
 import { rulesSpec } from "./rules.js";
@@ -53,6 +65,14 @@ export interface GenerateResult {
   redirects?: number;
   /** SEO/quality checks on the final build */
   audit?: AuditResult;
+  /** The original site's knowledge tree (pages, links, depth) */
+  graph?: SiteGraph;
+  /** Original links between pages, kept on the new site */
+  links?: LinkParity;
+  /** Legal texts verified word for word, and notes for a lawyer */
+  legal?: LegalCheck;
+  /** Mobile/tablet checks of the new site (and the original's mobile view) */
+  responsive?: ResponsiveSummary;
 }
 
 /** Which pages get a visual (screenshot-guided) build; the rest use their own HTML content. */
@@ -62,7 +82,8 @@ export function planVisualPages(site: CapturedSite): CapturedPage[] {
   const groups = new Set<string>();
   for (const p of withShots) {
     const needs = p.kind === "home" || p.kind === "contact" || !p.contentHtml || (p.layoutKey || "").startsWith("unique:");
-    if (!needs || p.kind === "post" || p.kind === "archive") continue;
+    // legal pages are never redesigned: their exact text is used as it is
+    if (!needs || p.legal || p.kind === "post" || p.kind === "archive") continue;
     const key = p.contentHtml ? p.id : p.layoutKey || p.id;
     if (p.contentHtml || !groups.has(key) || p.kind === "home") {
       visual.push(p);
@@ -169,6 +190,13 @@ function tileImages(shot: Shot | undefined, tileH: number, label: string, max = 
     .map((t, i) => readImg(t, shot.width, Math.min(tileH, shot.height - i * tileH), `${label} — slice ${i + 1}/${shot.tiles.length} (y=${i * tileH}px)`));
 }
 
+/** In-page anchors the menu points to (one-page sites): the AI sets them as `anchor` on the matching section. */
+function anchorHint(p: CapturedPage): string {
+  const linked = (p.extract?.anchors ?? []).filter((a) => a.linked);
+  if (!linked.length) return "";
+  return `Anchors that menu links point to on this page (set "anchor" on the section that starts there): ${linked.map((a) => `#${a.id} at y=${a.y}`).join(", ")}`;
+}
+
 /** Max blocks sent to the AI per page (keeps very long pages within context and budget). */
 const MAX_BLOCKS = 350;
 
@@ -257,6 +285,8 @@ export async function generateSite(opts: {
   // 1) assets
   log("Downloading images and fonts…");
   const { fontFaces } = await downloadSiteAssets(site, project, log);
+  const graph = buildSiteGraph(site);
+  const legal = collectLegal(site);
   log("Optimizing images…");
   const images = await optimizeImages(project, log).catch(() => null);
   const redirects = writeRedirects(project, site);
@@ -286,7 +316,14 @@ export async function generateSite(opts: {
         footerLinks: site.footer.links,
         computedStyles: { ...site.tokens, fontFaces: undefined },
         startingTheme: theme.colors,
-        pages: site.pages.slice(0, 40).map((p) => ({ path: p.path, kind: p.kind, title: p.title })),
+        // the knowledge tree: which pages matter (menu, links, depth)
+        structure: structureForAI(graph),
+        // exact legal texts: the most reliable source of business facts (company, address, phone, VAT)
+        legal: {
+          footerLines: legal.footer.lines,
+          pages: legal.pages.map((lp) => ({ path: lp.path, title: lp.title, type: lp.type })),
+          imprint: (legal.pages.find((lp) => lp.type === "imprint") ?? legal.pages.find((lp) => lp.type === "terms"))?.text.slice(0, 3000),
+        },
       };
       analysis = await ai.json({
         task: "analyze",
@@ -331,7 +368,11 @@ export async function generateSite(opts: {
             `Theme already applied: ${themeVars(theme)}`,
             `Content blocks (id | section | content | position@x,y size):`,
             blocksSummary(p),
-          ].join("\n\n"),
+            pageLinksForAI(graph, p.path),
+            anchorHint(p),
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
           images: [
             ...tileImages(p.shots?.desktop, 1100, "ORIGINAL desktop", designerSplit(agents["page-designer"]).desktop),
             ...tileImages(p.shots?.mobile, 1500, "ORIGINAL mobile", designerSplit(agents["page-designer"]).mobile),
@@ -395,9 +436,13 @@ export async function generateSite(opts: {
     try {
       const dctx = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1 });
       const mctx = await browser.newContext({ viewport: MOBILE, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-      for (const id of ids) {
+      const queue = [...ids];
+      let done = 0;
+      const scoreOne = async (id: string) => {
         const p = site.pages.find((x) => x.id === id)!;
-        const r = results.get(id)!;
+        const r = results.get(id);
+        if (!r) return;
+        if (ids.length > 6 && ++done % 5 === 0) log(`Comparing pages with the original ${done}/${ids.length}…`);
         for (const [ctx, kind, vp, tile] of [
           [dctx, "desktop", DESKTOP, 1100],
           [mctx, "mobile", MOBILE, 1500],
@@ -431,15 +476,23 @@ export async function generateSite(opts: {
             await page.close();
           }
         }
-      }
+      };
+      // three pages at a time: every page of a large site gets compared
+      await Promise.all(
+        [1, 2, 3].map(async () => {
+          for (let id = queue.shift(); id; id = queue.shift()) await scoreOne(id);
+        }),
+      );
     } finally {
       await browser.close();
     }
   };
 
   const visualIds = visual.map((p) => p.id);
-  log("Comparing the new pages with the original (screenshots)…");
-  await scoreAll(visualIds);
+  // every page with screenshots is compared with its original (AI fix rounds only touch AI-designed pages)
+  const shotIds = site.pages.filter((p) => p.shots?.desktop && results.has(p.id)).map((p) => p.id);
+  log(`Comparing ${shotIds.length} new pages with the original (screenshots)…`);
+  await scoreAll([...new Set([...visualIds, ...shotIds])]);
   // best version per page: a fix round must never make a page worse
   const best = new Map<string, { spec: PageSpec; desktop: number; mobile?: number }>();
   const remember = (id: string) => {
@@ -536,8 +589,34 @@ export async function generateSite(opts: {
       [...results.values()].filter((r) => r.desktop !== undefined).map((r) => [r.id, { desktop: r.desktop, mobile: r.mobile, rounds: r.rounds }]),
     ),
   });
+  // checks on the final build: responsiveness, legal texts word for word, links kept, privacy policy
+  log("Checking mobile and tablet layouts…");
+  let responsive: ResponsiveSummary | undefined;
+  try {
+    const browser = await launchBrowser();
+    try {
+      responsive = summarizeResponsive(site, await checkSiteResponsive(browser, preview.url, site, visualIds));
+    } finally {
+      await browser.close();
+    }
+  } catch (e) {
+    warnings.push(`Responsive check could not run: ${(e as Error).message}`);
+  }
   if (!opts.keepPreview) await preview.close();
   const audit = auditSite(project);
+  const legalCheck = verifyLegal(project, legal);
+  legalCheck.notes.push(
+    ...privacyNotes(legal, {
+      analytics: site.analytics?.provider,
+      embeds: embedsUsed(project),
+      googleFontsRemoved: (site.pages.find((p) => p.path === "/")?.weight?.thirdParties ?? []).some((h) => /fonts\.(googleapis|gstatic)\.com/.test(h)),
+    }),
+  );
+  for (const lp of legalCheck.pages.filter((x) => x.kept < x.sentences))
+    warnings.push(`Legal text on ${lp.path} is incomplete on the new site (${lp.kept}/${lp.sentences} sentences). See the report.`);
+  if (legalCheck.footer.missing.length) warnings.push(`${legalCheck.footer.missing.length} legal footer lines are missing on the new site. See the report.`);
+  const links = linkParity(project, graph);
+  fs.writeFileSync(path.join(project.work, "site-graph.json"), JSON.stringify(graph, null, 2));
   return {
     ok: true,
     pages: [...results.values()],
@@ -549,6 +628,10 @@ export async function generateSite(opts: {
     images,
     redirects,
     audit,
+    graph,
+    links,
+    legal: legalCheck,
+    responsive,
   };
 }
 

@@ -42,7 +42,7 @@
   },
   "overrides": [
     {
-      "includes": ["src/capture/extract.ts"],
+      "includes": ["src/capture/extract.ts", "src/capture/responsive.ts"],
       "linter": {
         "rules": {
           "performance": {

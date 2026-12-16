@@ -49,6 +49,10 @@ const KEEP_TAGS = new Set([
 ]);
 const KEEP_CLASS =
   /^(wp-block-[a-z0-9_-]+|align(left|right|center|wide|full)|has-text-align-(left|center|right)|is-layout-(flex|grid|constrained)|is-stacked-on-mobile|has-media-on-the-right|is-vertically-aligned-[a-z]+|columns-\d|is-cropped|wp-element-button|is-style-[a-z0-9-]+|has-[a-z0-9-]+-(background-)?color|has-background|has-dim-\d+|is-provider-[a-z]+|is-type-video)$/;
+const SAFE_ID = /^[A-Za-z][\w:.-]{0,80}$/;
+/** ids the template uses itself */
+const RESERVED_IDS = new Set(["main", "__root"]);
+
 /** Embeds allowed in generated sites (privacy-friendly hosts only). */
 export const SAFE_IFRAME =
   /^(https:)?\/\/(www\.)?(youtube(-nocookie)?\.com|player\.vimeo\.com|www\.google\.com\/maps|maps\.google\.|openstreetmap\.org\/export\/embed|open\.spotify\.com|w\.soundcloud\.com)/;
@@ -117,11 +121,12 @@ function safeDecode(p: string): string {
 }
 
 /** Clean WordPress HTML: drop scripts/styles/attributes, keep layout classes, rewrite media + internal links. */
-export function cleanHtml(html: string, rw: Rewriter): string {
+export function cleanHtml(html: string, rw: Rewriter, opts: { keepHidden?: boolean } = {}): string {
   if (!html) return "";
   const $ = cheerio.load(`<div id="__root">${html}</div>`, null, false);
   $("script, style, noscript, link, meta, form, input, button, select, textarea, svg, canvas, object, embed").remove();
-  $("[style*='display:none'], [hidden]").remove();
+  // hidden parts are dropped, except on legal pages (collapsed sections of terms are still part of the text)
+  if (!opts.keepHidden) $("[style*='display:none'], [hidden]").remove();
   $("#__root *").each((_, el) => {
     const node = el as any;
     const tag = String(node.tagName || "").toLowerCase();
@@ -139,6 +144,9 @@ export function cleanHtml(html: string, rw: Rewriter): string {
       return;
     }
     for (const a of Object.keys(attrs)) $el.removeAttr(a);
+    // ids are link targets (tables of contents, "#section" links): keep safe ones
+    const anchorId = attrs.id || (tag === "a" ? attrs.name : "");
+    if (anchorId && SAFE_ID.test(anchorId) && !RESERVED_IDS.has(anchorId)) $el.attr("id", anchorId);
     const classes = (attrs.class || "").split(/\s+/).filter((c) => KEEP_CLASS.test(c));
     if (classes.length) $el.attr("class", classes.join(" "));
     if (tag === "a" && attrs.href) $el.attr("href", rw.link(attrs.href));

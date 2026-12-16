@@ -64,6 +64,13 @@ p { margin: 0 0 1em; }
 .footer-links ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
 .footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem 1rem; padding-block: 1rem; border-top: 1px solid color-mix(in srgb, var(--c-footer-text) 18%, transparent); font-size: .85rem; opacity: .85; }
 .footer-bottom p { margin: 0; }
+.footer-legal { padding-block: .75rem 0; font-size: .82rem; opacity: .9; }
+.footer-legal p { margin: .15rem 0; }
+.footer-badges { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem !important; }
+.footer-badges img { display: block; max-width: 250px; height: auto; }
+/* anchors land below the sticky header */
+[id] { scroll-margin-top: 5rem; }
+.sc-anchor { display: block; height: 0; }
 /* Credit line: intentionally tiny. Remove with "credit": false in src/data/site.json */
 .sc-credit { font-size: .68rem; opacity: .6; line-height: 1.4; }
 .sc-credit a { text-decoration: none; }
@@ -193,6 +200,14 @@ p { margin: 0 0 1em; }
 /* Article */
 .article-header { margin-bottom: 2rem; }
 .article-meta { color: var(--c-muted); font-size: .92rem; }
+.post-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--c-border); }
+.post-nav a { display: block; padding: .6rem 0; text-decoration: none; color: var(--c-text); font-weight: 600; }
+.post-nav a small { display: block; font-weight: 400; color: var(--c-muted); font-size: .85rem; }
+.post-nav .next { text-align: right; }
+.more-posts { margin-top: 2.5rem; }
+.more-posts h2 { font-size: 1.15rem; }
+.more-posts li { padding: .35rem 0; }
+@media (max-width: 520px) { .post-nav { grid-template-columns: 1fr; } .post-nav .next { text-align: left; } }
 .article-image { border-radius: var(--radius); margin-bottom: 2rem; width: 100%; max-height: 520px; object-fit: cover; }
 .tags { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; padding: 0; margin-top: 2rem; }
 .tags li { font-size: .8rem; background: var(--c-surface); border-radius: 999px; padding: .25rem .7rem; }

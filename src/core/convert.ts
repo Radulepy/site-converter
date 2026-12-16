@@ -30,7 +30,10 @@ export interface ConvertSiteOptions {
   outDir: string;
   /** Defaults to the user's saved config */
   config?: Config;
+  /** Pages to capture with screenshots (0 = all) */
   maxPages?: number;
+  /** Click depth from the homepage (0 = unlimited) */
+  maxDepth?: number;
   onEvent?: (e: ConversionEvent) => void;
   /** Called with the cost estimate before any AI spending. Return false to stop. Default: continue. */
   confirmPlan?: (estimate: CostEstimate) => Promise<boolean> | boolean;
@@ -98,7 +101,15 @@ export async function convertSite(opts: ConvertSiteOptions): Promise<ConvertSite
   const saved = opts.reuseCapture ? loadSavedCapture(project, start) : undefined;
   try {
     if (saved) status("Using the saved capture (no new crawl)…");
-    site = saved ?? (await captureSite({ url: start, workDir: project.work, maxPages: opts.maxPages ?? cfg.maxPages, onStatus: status }));
+    site =
+      saved ??
+      (await captureSite({
+        url: start,
+        workDir: project.work,
+        maxPages: opts.maxPages ?? cfg.maxPages,
+        maxDepth: opts.maxDepth ?? cfg.maxDepth,
+        onStatus: status,
+      }));
   } catch (e) {
     throw new SiteConverterError(
       "CAPTURE_FAILED",
