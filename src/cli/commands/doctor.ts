@@ -5,6 +5,7 @@ import { browserPath, installChromiumInBackground } from "../../core/browser.js"
 import { configPath, hasConfig, loadConfig, maskKey } from "../../core/config.js";
 import { hasGit, npm } from "../../core/exec.js";
 import { installNode, nodeInventory, siteNpm } from "../../core/toolchain.js";
+import { outputRoot } from "../../core/workspace.js";
 import { spinner } from "../ui/prompt.js";
 import { c } from "../ui/theme.js";
 
@@ -69,6 +70,7 @@ export async function doctorCommand(opts: { fix?: boolean } = {}): Promise<boole
       price ? `$${price.input}/$${price.output} per M tokens · cap $${cfg.costCapUsd}/site` : "unknown for this model (costs shown as tokens only)",
     ]);
     rows.push(["Config", true, configPath()]);
+    rows.push(["Output", true, `${outputRoot(cfg)} (websites/, exports/)`]);
     // agents: customised files, routing problems, invalid settings
     try {
       const agents = listAgents();

@@ -8,6 +8,7 @@ import { type Config, hasConfig, loadConfig } from "../../core/config.js";
 import { type ConversionEvent, convertSite } from "../../core/convert.js";
 import { isSiteConverterError } from "../../core/errors.js";
 import { Project } from "../../core/project.js";
+import { ensureOutputFolders, siteFolderName, websitesDir } from "../../core/workspace.js";
 import type { PageResult } from "../../generate/pipeline.js";
 import { bail, spinner } from "../ui/prompt.js";
 import { printBugReport } from "../ui/support.js";
@@ -48,11 +49,11 @@ function speedLines(pages: PageResult[]): string[] {
 /** Machine-readable mode: one JSON object per line on stdout, no prompts, exit code = success. */
 async function convertJson(url: string, opts: ConvertOptions, cfg: Config): Promise<number> {
   const out = (o: unknown) => process.stdout.write(`${JSON.stringify(o)}\n`);
-  const host = new URL(normalizeUrl(url)).host.replace(/^www\./, "");
+  ensureOutputFolders(cfg);
   try {
     const r = await convertSite({
       url,
-      outDir: path.resolve(opts.out || `${host.replace(/[^a-z0-9.-]/gi, "-")}-site`),
+      outDir: path.resolve(opts.out || path.join(websitesDir(cfg), siteFolderName(normalizeUrl(url)))),
       config: cfg,
       maxPages: opts.maxPages,
       maxDepth: opts.maxDepth,
@@ -112,7 +113,9 @@ export async function convertCommand(urlArg: string | undefined, opts: ConvertOp
       }),
     );
   const host = new URL(normalizeUrl(url)).host.replace(/^www\./, "");
-  const defaultOut = path.resolve(process.cwd(), `${host.replace(/[^a-z0-9.-]/gi, "-")}-site`);
+  // every website goes into the dedicated folder: <Documents>/Site Converter/websites/<site>
+  ensureOutputFolders(cfg);
+  const defaultOut = path.join(websitesDir(cfg), siteFolderName(normalizeUrl(url)));
   const out = path.resolve(opts.out || (opts.yes ? defaultOut : bail(await p.text({ message: "Save the new website in folder", initialValue: defaultOut }))));
   let resume = !!opts.resume;
   const hasSite = fs.existsSync(path.join(out, "src", "data", "site.json"));

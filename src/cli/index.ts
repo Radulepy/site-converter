@@ -7,6 +7,7 @@ import { modelFor, providerInfo } from "../ai/registry.js";
 import { BRAND } from "../brand.js";
 import { hasConfig, loadConfig, type ProviderId } from "../core/config.js";
 import { Project } from "../core/project.js";
+import { ensureOutputFolders, exportsDir, listProjects, outputRoot, websitesDir } from "../core/workspace.js";
 import { buildSite, startPreview } from "../generate/build.js";
 import { agentsCommand } from "./commands/agents.js";
 import { convertCommand } from "./commands/convert.js";
@@ -32,9 +33,12 @@ process.on("uncaughtException", (err: any) => {
   process.exit(1);
 });
 
+/** A project by folder path, or by name inside the websites folder ("psiholog-augsburg.com"). */
 function findProject(dir?: string): Project | null {
-  const d = path.resolve(dir || process.cwd());
-  return fs.existsSync(path.join(d, "src", "data", "site.json")) ? new Project(d) : null;
+  const cfg = hasConfig() ? loadConfig() : undefined;
+  for (const d of [path.resolve(dir || process.cwd()), ...(dir ? [path.join(websitesDir(cfg), dir)] : [])])
+    if (fs.existsSync(path.join(d, "src", "data", "site.json"))) return new Project(d);
+  return null;
 }
 
 async function mainMenu() {
@@ -49,7 +53,12 @@ async function mainMenu() {
     options: [
       { value: "convert", label: "Convert a website", hint: "paste a URL" },
       ...(here ? [{ value: "edit", label: `Continue with ${path.basename(here.dir)}`, hint: "review, edit, deploy" }] : []),
-      { value: "open", label: "Open an existing project folder" },
+      {
+        value: "open",
+        label: "Open a converted website",
+        hint: listProjects(cfg ?? undefined).length ? `${listProjects(cfg ?? undefined).length} in your websites folder` : "",
+      },
+      { value: "folder", label: "Show my websites and exports folder", hint: outputRoot(cfg ?? undefined) },
       { value: "setup", label: "AI provider & settings" },
       { value: "agents", label: "AI agents (prompts & models)", hint: "one file per agent" },
       { value: "doctor", label: "Check my computer (doctor)" },
@@ -83,8 +92,26 @@ async function mainMenu() {
     await reviewLoop(here, loadConfig());
     return;
   }
+  if (action === "folder") {
+    const root = ensureOutputFolders(cfg ?? undefined);
+    p.log.info(`Websites: ${websitesDir(cfg ?? undefined)}\nExports:  ${exportsDir(cfg ?? undefined)}`);
+    await open(root).catch(() => {});
+    p.outro("Change the location with setup.");
+    return;
+  }
   if (action === "open") {
-    const dir = await p.text({ message: "Project folder", placeholder: "./example.com-site" });
+    const projects = listProjects(cfg ?? undefined);
+    let dir: string | symbol = "__other";
+    if (projects.length)
+      dir = await p.select({
+        message: "Which website?",
+        options: [
+          ...projects.map((x) => ({ value: x.dir, label: x.name, hint: new Date(x.modified).toLocaleDateString() })),
+          { value: "__other", label: "Another folder…" },
+        ],
+      });
+    if (p.isCancel(dir)) return;
+    if (dir === "__other") dir = await p.text({ message: "Project folder", placeholder: websitesDir(cfg ?? undefined) });
     if (p.isCancel(dir)) return;
     const proj = findProject(String(dir));
     if (!proj) {
@@ -184,7 +211,7 @@ program
   .action(async (dir, o) => {
     console.log(banner());
     p.intro(c.bold("Deploy"));
-    await deployCommand(path.resolve(dir), o.target);
+    await deployCommand(dir, o.target);
     p.outro("Bye!");
   });
 
@@ -222,6 +249,17 @@ Examples:
       console.error(c.err(`✗ ${(e as Error).message}`));
       process.exit(1);
     }
+  });
+
+program
+  .command("folder")
+  .description("Open the folder with your converted websites and ZIP exports")
+  .action(async () => {
+    const cfg = hasConfig() ? loadConfig() : undefined;
+    const root = ensureOutputFolders(cfg);
+    console.log(`Websites: ${websitesDir(cfg)}\nExports:  ${exportsDir(cfg)}`);
+    for (const x of listProjects(cfg)) console.log(`  ${x.name}`);
+    await open(root).catch(() => {});
   });
 
 program

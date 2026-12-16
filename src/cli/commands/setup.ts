@@ -1,8 +1,10 @@
+import path from "node:path";
 import * as p from "@clack/prompts";
 import { generateText } from "ai";
 import { createModel, listProviders, modelFor, priceFor, providerInfo, resolveApiKey } from "../../ai/registry.js";
 import { browserPath, installChromiumInBackground } from "../../core/browser.js";
 import { type Config, configPath, loadConfig, maskKey, type ProviderId, saveConfig } from "../../core/config.js";
+import { defaultOutputRoot, exportsDir, outputRoot, websitesDir } from "../../core/workspace.js";
 import { bail, spinner } from "../ui/prompt.js";
 import { c } from "../ui/theme.js";
 
@@ -115,6 +117,15 @@ export async function setupCommand(opts: { quick?: boolean } = {}): Promise<Conf
       }),
     );
     cfg.costCapUsd = Number(cap);
+    const folder = bail(
+      await p.text({
+        message: "Folder for your converted websites and exports",
+        initialValue: outputRoot(cfg),
+        validate: (v) => (v?.trim() ? undefined : "Enter a folder"),
+      }),
+    );
+    cfg.outputDir = path.resolve(folder.trim()) === defaultOutputRoot() ? undefined : path.resolve(folder.trim());
+    p.log.info(`Websites: ${websitesDir(cfg)}\nExports:  ${exportsDir(cfg)}`);
   }
 
   if (info.needsKey || info.defaultBaseURL) {

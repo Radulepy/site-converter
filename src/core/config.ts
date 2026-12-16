@@ -27,6 +27,8 @@ export const ConfigSchema = z.object({
   providers: z.record(z.string(), ProviderConfigSchema).default({}),
   /** Max AI spend per site in USD (0 = no cap) */
   costCapUsd: z.number().min(0).default(5),
+  /** Where converted websites and exports go (default: Documents/<product name>) */
+  outputDir: z.string().optional(),
   /** Max AI fix rounds per page */
   maxFixRounds: z.number().int().min(0).max(5).default(2),
   /** Max pages to capture (posts beyond this are still imported from WordPress) */

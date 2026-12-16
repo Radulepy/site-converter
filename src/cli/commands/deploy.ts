@@ -3,12 +3,15 @@ import path from "node:path";
 import open from "open";
 import { loadConfig, saveConfig } from "../../core/config.js";
 import { Project } from "../../core/project.js";
+import { websitesDir } from "../../core/workspace.js";
 import { deployWarnings, getDeployTarget, listDeployTargets } from "../../deploy/index.js";
 import { clackPrompter as ui } from "../ui/prompter.js";
 import { c } from "../ui/theme.js";
 
 export async function deployCommand(dir = process.cwd(), targetId?: string): Promise<void> {
-  const project = new Project(path.resolve(dir));
+  // a folder path, or a website name inside the websites folder
+  const named = path.join(websitesDir(loadConfig()), dir);
+  const project = new Project(fs.existsSync(path.join(path.resolve(dir), "src", "data", "site.json")) || !fs.existsSync(named) ? path.resolve(dir) : named);
   if (!fs.existsSync(project.siteJsonPath)) {
     ui.warn("No converted website found in this folder.");
     return;

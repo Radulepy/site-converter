@@ -69,6 +69,14 @@ The first run asks for your AI provider and API key (stored only on your compute
 
 `site-converter doctor` shows what was found; `site-converter doctor --fix` installs what is missing.
 
+**Where your websites go:** one dedicated folder, by default in your Documents (change it in `setup`, or with `SITE_CONVERTER_OUTPUT`):
+```
+Documents/Site Converter/
+  websites/<site>/    each converted website: source, built site (dist/), report (.site-converter/report.html)
+  exports/            ZIP exports, ready to upload to any hosting
+```
+`site-converter folder` opens it; `edit`, `preview` and `deploy` accept a website name from it, e.g. `site-converter edit psiholog-augsburg.com`.
+
 **From the source code:** `npm install`, `npm run build`, then `node dist/cli.js` (or `npm link` once to get the `site-converter` command).
 
 ## How it works
@@ -91,7 +99,8 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 |---|---|
 | `site-converter` | Interactive menu |
 | `site-converter convert <url>` | Full conversion (`--out`, `--max-pages` (0 = all, default 150), `--max-depth` (0 = unlimited), `--provider`, `--yes`, `--no-review`, `--resume`, `--no-cache`, `--json`) |
-| `site-converter edit [dir]` | Review, chat edits, undo, deploy an existing project |
+| `site-converter edit [dir or name]` | Review, chat edits, undo, deploy an existing project |
+| `site-converter folder` | Open the folder with your converted websites and ZIP exports |
 | `site-converter preview [dir]` | Build and open locally |
 | `site-converter deploy [dir]` | GitHub Pages, Vercel or ZIP (`--target github\|vercel\|zip`) |
 | `site-converter setup` | AI provider, model, API key, spending cap |
