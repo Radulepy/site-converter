@@ -3,8 +3,8 @@ import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
-import { npm } from "../core/exec.js";
 import type { Project } from "../core/project.js";
+import { siteNpm as npm } from "../core/toolchain.js";
 
 let installPromise: Promise<{ ok: boolean; output: string }> | null = null;
 

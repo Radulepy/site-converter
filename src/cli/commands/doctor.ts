@@ -4,16 +4,47 @@ import { modelFor, priceFor, providerInfo, resolveApiKey, routeFor } from "../..
 import { browserPath, installChromiumInBackground } from "../../core/browser.js";
 import { configPath, hasConfig, loadConfig, maskKey } from "../../core/config.js";
 import { hasGit, npm } from "../../core/exec.js";
+import { installNode, nodeInventory, siteNpm } from "../../core/toolchain.js";
 import { spinner } from "../ui/prompt.js";
 import { c } from "../ui/theme.js";
 
 export async function doctorCommand(opts: { fix?: boolean } = {}): Promise<boolean> {
   const rows: [string, boolean | "warn", string][] = [];
   const major = Number(process.versions.node.split(".")[0]);
-  rows.push(["Node.js", major >= 20, `v${process.versions.node}${major < 20 ? " (need 20+)" : ""}`]);
-  const n = await npm(["--version"], process.cwd(), undefined, 30_000);
-  rows.push(["npm", n.code === 0, n.code === 0 ? n.output.trim().split("\n").pop()! : "not found (needed to build sites)"]);
-  rows.push(["git", (await hasGit()) ? true : "warn", (await hasGit()) ? "found" : "not found (optional: edit history and GitHub deploy)"]);
+  rows.push(["Node.js (tool)", major >= 20, `v${process.versions.node}${major < 20 ? " (need 20.10+)" : ""}`]);
+
+  // Node for building websites: the computer's if new enough, else a private copy (system Node untouched)
+  const inv = await nodeInventory();
+  let usable = inv.found.find((f) => f.ok);
+  if (!usable && opts.fix) {
+    const s = spinner();
+    s.start("Installing a private Node.js for building websites…");
+    try {
+      const rt = await installNode(inv.range, (m) => s.message(m));
+      s.stop(`Node.js ${rt.version} installed (private copy)`);
+      usable = { where: "private copy", node: rt.node, version: rt.version, ok: true };
+    } catch (e) {
+      s.error(`Node.js download failed: ${(e as Error).message}`);
+    }
+  }
+  const others = inv.found.filter((f) => f !== usable).map((f) => `v${f.version} ${f.where}`);
+  rows.push([
+    "Node.js (sites)",
+    usable ? true : "warn",
+    usable
+      ? `v${usable.version} (${usable.where}) · websites need ${inv.range}${others.length ? ` · also found: ${others.join(", ")}` : ""}`
+      : `websites need ${inv.range}, found ${others.join(", ") || "none"}: a private copy is downloaded on first build, or run \`doctor --fix\``,
+  ]);
+  const n = usable ? await siteNpm(["--version"], process.cwd(), undefined, 30_000) : await npm(["--version"], process.cwd(), undefined, 30_000);
+  rows.push(["npm", n.code === 0, n.code === 0 ? n.output.trim().split("\n").pop()! : "not found (comes with Node.js)"]);
+  const git = await hasGit();
+  rows.push([
+    "git",
+    git ? true : "warn",
+    git
+      ? "found"
+      : `not found (optional: edit history and GitHub deploy). Install: ${process.platform === "win32" ? "https://git-scm.com/download/win" : process.platform === "darwin" ? "xcode-select --install" : "your package manager (apt/dnf install git)"}`,
+  ]);
   let b = browserPath();
   if (!b && opts.fix) {
     const s = spinner();

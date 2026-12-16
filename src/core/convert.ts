@@ -13,6 +13,7 @@ import { browserPath, installChromiumInBackground } from "./browser.js";
 import { type Config, loadConfig } from "./config.js";
 import { SiteConverterError } from "./errors.js";
 import { createProjectFromTemplate, type Project } from "./project.js";
+import { siteNodeRange, siteRuntime } from "./toolchain.js";
 
 export type CostEstimate = ReturnType<typeof estimateCost>;
 
@@ -85,6 +86,16 @@ export async function convertSite(opts: ConvertSiteOptions): Promise<ConvertSite
   const outDir = path.resolve(opts.outDir);
 
   // project + background work (npm install for the site, browser download if needed)
+  // the Node that builds websites (the computer's, or a private copy when it is too old): before anything else
+  try {
+    await siteRuntime(status);
+  } catch (e) {
+    throw new SiteConverterError(
+      "NODE_RUNTIME",
+      `The website builder needs Node.js ${siteNodeRange()}: ${(e as Error).message}`,
+      "Install the current Node.js LTS from https://nodejs.org, or run `doctor --fix`.",
+    );
+  }
   const project = createProjectFromTemplate(outDir);
   project.saveState({ version: 1, sourceUrl: start, createdAt: new Date().toISOString(), step: "created" });
   const install = installInBackground(project);

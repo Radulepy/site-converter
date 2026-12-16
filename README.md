@@ -60,7 +60,16 @@ npx site-converter            # interactive menu
 npx site-converter convert https://example.com
 ```
 
-The first run asks for your AI provider and API key (stored only on your computer). A browser for screenshots is used automatically (Chrome or Edge if installed, otherwise downloaded once).
+The first run asks for your AI provider and API key (stored only on your computer).
+
+**Nothing else to install.** The tool brings what it needs and never changes your system:
+- **Node.js for building the websites:** the generated sites need a recent Node (currently `>=22.23.4`). If yours is older, the tool downloads a private copy once (verified with nodejs.org's checksums) and uses it only for building websites, so your own Node version keeps working for your other projects.
+- **Browser for screenshots:** Chrome or Edge if installed, otherwise a private Chromium, downloaded once.
+- **git** is optional (edit history, GitHub deploy).
+
+`site-converter doctor` shows what was found; `site-converter doctor --fix` installs what is missing.
+
+**From the source code:** `npm install`, `npm run build`, then `node dist/cli.js` (or `npm link` once to get the `site-converter` command).
 
 ## How it works
 

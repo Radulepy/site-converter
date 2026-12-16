@@ -30,6 +30,7 @@ VS Code: install the recommended extensions; `.vscode/launch.json` has debug con
 
 - `--provider mock`: the rules engine builds pages (no AI).
 - `node test/fake-llm.mjs 11999`: a fake OpenAI-compatible model. Configure provider `local` with `baseURL: http://127.0.0.1:11999/v1` to exercise the whole AI path (requests, images, JSON validation, fix rounds, edits, cost tracking).
+- `SITE_CONVERTER_IGNORE_SYSTEM_NODE=1` + `SITE_CONVERTER_NODE_MIRROR=http://…` test the private Node download against a local mirror (folder with `index.json` and `vX.Y.Z/` archives + `SHASUMS256.txt`); `SITE_CONVERTER_NODE=/path/to/node` forces a Node for site builds.
 - `SITE_CONVERTER_HOME=/tmp/sc` keeps your real settings untouched; `SITE_CONVERTER_BROWSER=/path/to/chrome` picks a browser; `SITE_CONVERTER_MATCH_TARGET=99` forces AI fix rounds.
 
 A local WordPress for testing: any WordPress install works (Docker `wordpress` image, LocalWP, or WordPress Playground).

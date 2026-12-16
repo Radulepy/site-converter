@@ -226,8 +226,8 @@ Examples:
 
 program
   .command("doctor")
-  .option("--fix", "download a browser if none is installed")
-  .description("Check Node, npm, git, browser and AI settings")
+  .option("--fix", "install what is missing: a private Node.js for building websites, a browser")
+  .description("Check and fix what the tool needs: Node.js, npm, git, browser, AI settings")
   .action(async (o) => {
     const ok = await doctorCommand({ fix: o.fix });
     process.exit(ok ? 0 : 1);
