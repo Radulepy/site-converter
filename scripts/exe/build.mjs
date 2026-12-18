@@ -4,7 +4,8 @@
  * It is a Node.js single executable application (https://nodejs.org/api/single-executable-applications.html)
  * that carries the portable bundle (release/<slug>-<version>-win-<arch>/: Node.js + app) as a zip asset.
  *
- * Usage: npm run bundle (on Windows) then node scripts/exe/build.mjs
+ * Usage: npm run bundle (on Windows) then node scripts/exe/build.mjs [--release]
+ * --release also copies it to release/<slug>-<version>-win-<arch>.exe for GitHub Releases (which turn spaces into dots).
  * Needs Node.js 22 to build. Output: <Name>.exe in the project folder, ready to double-click (not tracked by git: too big).
  */
 import { execFileSync } from "node:child_process";
@@ -90,4 +91,9 @@ execFileSync(
   { stdio: "inherit", shell: true },
 );
 console.log(`\nCreated ${exe} (${(fs.statSync(exe).size / 1e6).toFixed(0)} MB)`);
+if (process.argv.includes("--release")) {
+  const asset = path.join(root, "release", `${pkg.name}-${pkg.version}-win-${arch}.exe`);
+  fs.copyFileSync(exe, asset);
+  console.log(`Release copy: ${asset}`);
+}
 console.log("It is not code-signed: Windows SmartScreen will warn on other computers until it is signed.");

@@ -30,7 +30,7 @@ Pick **one** way:
 
 | You are on | Do this |
 |---|---|
-| **Windows** | Download the latest ZIP from **[Releases](https://github.com/Radulepy/site-converter/releases)**, unzip it, double-click **`Site Converter.cmd`**. |
+| **Windows** | Download **`site-converter-…-win-x64.exe`** from **[Releases](https://github.com/Radulepy/site-converter/releases)** and double-click it. That's all: one file, nothing to unzip. (The first start takes about 15 seconds.) |
 | **macOS** | Download the latest file from **[Releases](https://github.com/Radulepy/site-converter/releases)**, unzip it, **right-click** `Site Converter.command` and choose **Open** (only the first time). |
 | **Linux** | Download from **[Releases](https://github.com/Radulepy/site-converter/releases)**, unzip, run `./site-converter`. |
 | **Any computer, from the code** | On GitHub click **Code → Download ZIP**, unzip, double-click `Site Converter.cmd` (Windows) or `Site Converter.command` (Mac), or run `./start.sh` (Linux). |
@@ -221,7 +221,7 @@ npm run build
 npm run bundle    # portable folder + ZIP for this system in release/ (includes Node.js)
 npm run exe       # Windows only: "Site Converter.exe" in the project folder
 ```
-`Site Converter.exe` is a single file to double-click: it contains Node.js and the app, unpacks itself once into `%LOCALAPPDATA%\Site Converter` (about 15 seconds) and then starts in about 2 seconds. It is about 140 MB, so it is not stored in git, and it is not code-signed yet.
+`Site Converter.exe` is a single file to double-click: it contains Node.js and the app, unpacks itself once into `%LOCALAPPDATA%\Site Converter` (about 15 seconds) and then starts in about 2 seconds. It is about 140 MB, so it is not stored in git, and it is not code-signed yet. Each GitHub release attaches it as `site-converter-<version>-win-x64.exe` (`npm run exe -- --release` makes that copy in `release/`).
 
 ### Use it as a library
 ```ts

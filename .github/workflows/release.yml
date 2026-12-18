@@ -26,12 +26,16 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/bundle.mjs --os ${{ matrix.os }} --arch ${{ matrix.arch }}
+      # Windows: also the one-file "Site Converter.exe" (release/<slug>-<version>-win-<arch>.exe)
+      - if: matrix.os == 'win'
+        run: node scripts/exe/build.mjs --release
       - uses: actions/upload-artifact@v4
         with:
           name: bundle-${{ matrix.os }}-${{ matrix.arch }}
           path: |
             release/*.zip
             release/*.tar.gz
+            release/*.exe
   publish:
     needs: bundle
     runs-on: ubuntu-latest
