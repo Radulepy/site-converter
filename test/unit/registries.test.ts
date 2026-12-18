@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { listProviders, priceFor, registerProvider, resolveApiKey } from "../../src/ai/registry.js";
+import { listProviders, priceFor, providerInfo, registerProvider, resolveApiKey } from "../../src/ai/registry.js";
 import { DEFAULT_CONFIG, loadConfig } from "../../src/core/config.js";
 import { scriptedPrompter } from "../../src/core/prompter.js";
 import { deployWarnings, listDeployTargets, registerDeployTarget } from "../../src/deploy/index.js";
@@ -22,6 +22,9 @@ describe("AI providers", () => {
     });
     expect(priceFor(DEFAULT_CONFIG, "local", "anything")).toEqual({ input: 0, output: 0 });
     expect(priceFor(DEFAULT_CONFIG, "openai", "unknown-model")).toBeUndefined();
+    expect(providerInfo("openai").defaultModel).toBe("gpt-6.2-sol");
+    expect(priceFor(DEFAULT_CONFIG, "openai", "gpt-6.2-sol")).toEqual({ input: 2, output: 10 });
+    expect(priceFor(DEFAULT_CONFIG, "openai", "gpt-6.3-astra")).toEqual({ input: 8, output: 40 });
   });
   it("prefers environment keys over config", () => {
     process.env.SITE_CONVERTER_ANTHROPIC_KEY = "env-key";

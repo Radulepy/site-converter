@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+- **OpenAI models:** default is now `gpt-6.2-sol` ($2 input / $10 output per million tokens); `gpt-6.3-astra` ($8 / $40), the newest and stronger one, is offered next. Both prices are known, so cost estimates and the spending cap work for them.
+
 ### Fixed
 - **API keys and tokens can be pasted on Windows:** in the classic command window Ctrl+V does not paste into the prompt, so the key question now offers "Paste from clipboard" first: copy the key, press Enter, and the tool reads the clipboard (only a masked preview is shown). Typing stays available, with a "right-click to paste" hint. Extra spaces, quotes and line breaks around a pasted key are removed. Same for GitHub and Vercel tokens.
 - **Node.js requirement corrected to 22.12+** (was "20.10+"): the dependencies (AI SDK, commander, vitest, rolldown) no longer run on Node 20, which made `npm test` fail with "Cannot find native binding" on Windows. `doctor` now checks the real range.
