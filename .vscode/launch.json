@@ -6,7 +6,7 @@
       "request": "launch",
       "name": "CLI: convert (No AI)",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "src/cli/index.ts", "convert", "${input:url}", "--provider", "mock", "--no-open"],
+      "runtimeArgs": ["tsx", "src/cli/bootstrap.ts", "convert", "${input:url}", "--provider", "mock", "--no-open"],
       "console": "integratedTerminal"
     },
     {
@@ -14,7 +14,7 @@
       "request": "launch",
       "name": "CLI: menu",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "src/cli/index.ts"],
+      "runtimeArgs": ["tsx", "src/cli/bootstrap.ts"],
       "console": "integratedTerminal"
     }
   ],

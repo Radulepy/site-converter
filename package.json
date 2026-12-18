@@ -14,11 +14,11 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20.10"
+    "node": ">=22.12"
   },
   "scripts": {
     "build": "tsup && tsc -p tsconfig.build.json",
-    "dev": "tsx src/cli/index.ts",
+    "dev": "tsx src/cli/bootstrap.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",

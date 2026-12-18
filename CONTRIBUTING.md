@@ -7,7 +7,7 @@ Thanks for helping! This guide gets you from clone to pull request, and shows ho
 ```bash
 git clone https://github.com/Radulepy/site-converter.git
 cd site-converter
-nvm use            # Node 22 (see .nvmrc); Node 20.10+ works
+nvm use            # Node 22 (see .nvmrc): 22.12+ runs the tool, 22.18+ builds and tests it
 npm install
 npm run dev        # interactive menu, runs TypeScript directly (tsx)
 ```

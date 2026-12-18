@@ -4,15 +4,19 @@ import { modelFor, priceFor, providerInfo, resolveApiKey, routeFor } from "../..
 import { browserPath, installChromiumInBackground } from "../../core/browser.js";
 import { configPath, hasConfig, loadConfig, maskKey } from "../../core/config.js";
 import { hasGit, npm } from "../../core/exec.js";
-import { installNode, nodeInventory, siteNpm } from "../../core/toolchain.js";
+import { installNode, nodeInventory, satisfies, siteNpm, TOOL_NODE_RANGE } from "../../core/toolchain.js";
 import { outputRoot } from "../../core/workspace.js";
 import { spinner } from "../ui/prompt.js";
 import { c } from "../ui/theme.js";
 
 export async function doctorCommand(opts: { fix?: boolean } = {}): Promise<boolean> {
   const rows: [string, boolean | "warn", string][] = [];
-  const major = Number(process.versions.node.split(".")[0]);
-  rows.push(["Node.js (tool)", major >= 20, `v${process.versions.node}${major < 20 ? " (need 20.10+)" : ""}`]);
+  const toolOk = satisfies(process.versions.node, TOOL_NODE_RANGE);
+  rows.push([
+    "Node.js (tool)",
+    toolOk,
+    `v${process.versions.node}${toolOk ? "" : ` (need ${TOOL_NODE_RANGE.replace(">=", "")}+: install the current LTS from nodejs.org)`}`,
+  ]);
 
   // Node for building websites: the computer's if new enough, else a private copy (system Node untouched)
   const inv = await nodeInventory();

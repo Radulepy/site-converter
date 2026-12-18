@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+- **Node.js requirement corrected to 22.12+** (was "20.10+"): the dependencies (AI SDK, commander, vitest, rolldown) no longer run on Node 20, which made `npm test` fail with "Cannot find native binding" on Windows. `doctor` now checks the real range.
+
 ### Added
 - **Dedicated output folder:** `<Documents>/Site Converter/` with `websites/<site>/` (every conversion, by default) and `exports/` (ZIP exports, dated). Set in `setup` (`outputDir`) or `SITE_CONVERTER_OUTPUT`. New `folder` command and menu entries; `edit`/`preview`/`deploy` accept a website name from the folder; the menu lists converted websites to open.
 - **Self-managed toolchain:** when the computer's Node.js is older than what the generated sites need (`template/package.json → engines.node`, synced with Astro: `>=22.23.4`), a private Node.js is downloaded once into the tool's folder, verified against nodejs.org's SHA-256 checksums, and used only for building websites (npm and astro). The system Node is never changed. `doctor` lists every Node found and which one builds sites; `doctor --fix` installs the private Node and a browser. Options: `SITE_CONVERTER_NODE` (use this Node), `SITE_CONVERTER_NODE_MIRROR` (offline/company mirror).

@@ -26,6 +26,9 @@ export interface NodeRuntime {
   binDir: string;
 }
 
+/** Node version this tool itself needs (package.json → engines.node; its dependencies require 22.12+). */
+export const TOOL_NODE_RANGE = ">=22.12";
+
 // ---------- version ranges (the subset package.json "engines" use) ----------
 
 const parse = (v: string) =>
@@ -79,9 +82,9 @@ export function satisfies(version: string, range: string): boolean {
 /** Node version the generated websites need (template/package.json → engines.node, kept in sync with Astro). */
 export function siteNodeRange(): string {
   try {
-    return JSON.parse(fs.readFileSync(path.join(templateDir(), "package.json"), "utf8")).engines?.node || ">=20";
+    return JSON.parse(fs.readFileSync(path.join(templateDir(), "package.json"), "utf8")).engines?.node || ">=22.12";
   } catch {
-    return ">=20";
+    return ">=22.12";
   }
 }
 
@@ -120,6 +123,23 @@ function managedRuntimes(): { node: string; version: string }[] {
     .map((x) => ({ node: process.platform === "win32" ? path.join(x.dir, "node.exe") : path.join(x.dir, "bin", "node"), version: x.version }))
     .filter((x) => fs.existsSync(x.node))
     .sort((a, b) => cmp(b.version, a.version));
+}
+
+/** What the CLI does with the Node running it: go on, restart on a private copy, or offer to download one. */
+export function nodePlan(running: string, found?: { node: string }): "run" | "switch" | "download" {
+  if (satisfies(running, TOOL_NODE_RANGE)) return "run";
+  return found ? "switch" : "download";
+}
+
+/** Range for a private copy: the stricter of the tool's and the websites' requirement, so one copy serves both. */
+export function privateNodeRange(): string {
+  const site = siteNodeRange();
+  return satisfies("22.12.0", site) ? TOOL_NODE_RANGE : site;
+}
+
+/** Newest private Node copy (downloaded earlier by the tool or a launcher) that satisfies `range`, if any. */
+export function privateNode(range: string): { node: string; version: string } | undefined {
+  return managedRuntimes().find((x) => satisfies(x.version, range));
 }
 
 const runtime = (node: string, version: string, source: NodeRuntime["source"]): NodeRuntime => ({

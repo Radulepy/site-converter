@@ -20,7 +20,7 @@ const oldSlug = /slug: "([^"]+)"/.exec(brand)[1];
 const oldName = /name: "([^"]+)"/.exec(brand)[1];
 const env = (s) => s.toUpperCase().replace(/-/g, "_");
 
-const TEXT = /\.(ts|mts|mjs|js|json|md|mdc|yml|yaml|astro|txt|html|css|cmd|command|sh)$/i;
+const TEXT = /\.(ts|mts|mjs|js|json|md|mdc|yml|yaml|astro|txt|html|css|cmd|command|sh|ps1)$/i;
 const SKIP_DIR = new Set(["node_modules", "dist", ".git", ".astro", "release", "coverage"]);
 const SKIP_FILE = new Set(["CHANGELOG.md", "package-lock.json"]);
 

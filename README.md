@@ -54,11 +54,19 @@ Download the latest release for your system from **[Releases](https://github.com
 - Windows: `Site Converter.cmd`
 - macOS: `Site Converter.command` (first time: right-click → Open; the app is not signed yet)
 
-### Option 2: with Node.js 20+
+### Option 2: from this folder (no installs needed either)
+Download the code (**Code → Download ZIP** on GitHub), unzip, and double-click:
+- Windows: `Site Converter.cmd`
+- macOS: `Site Converter.command` (first time: right-click → Open) · Linux: `./start.sh`
+
+If Node.js is missing or too old, it asks once (*"Download it now? (Y/n)"*), downloads a private copy checked against nodejs.org's fingerprints, gets the tool ready (a few minutes, only the first time) and starts it. Nothing else on the computer changes.
+
+### Option 3: with Node.js already installed
 ```bash
 npx site-converter            # interactive menu
 npx site-converter convert https://example.com
 ```
+On a Node.js older than 22.12 it asks the same question, downloads a private copy and restarts itself on it.
 
 The first run asks for your AI provider and API key (stored only on your computer).
 

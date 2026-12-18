@@ -14,7 +14,7 @@ Users are mostly non-technical (WordPress owners, agencies, early developers) on
 
 | Task | Command |
 |---|---|
-| Install | `npm install` (Node 20.10+, 22 recommended) |
+| Install | `npm install` (Node 22.12+; 22.18+ to build from source) |
 | Run from source | `npm run dev` (menu) · `npm run dev -- convert <url> --provider mock` (no AI, free) |
 | **Before finishing any change** | `npm run lint && npm run typecheck && npm test` |
 | Build CLI + library + types | `npm run build` |
