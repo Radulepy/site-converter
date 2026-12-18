@@ -244,6 +244,6 @@ Working with a coding agent? [AGENTS.md](AGENTS.md) is the single instruction fi
 
 ## License
 
-MIT © [Radu Lepadatu](https://github.com/Radulepy) / [KronWeb.ro](https://kronweb.ro)
+MIT © [Radu Lepadatu](https://www.linkedin.com/in/radu-lepadatu-lepysoft/) / [KronWeb.ro](https://kronweb.ro)
 
 <!-- Keywords: wordpress to static site, convert wordpress to static html, wordpress static site generator, migrate wordpress to static, wordpress to github pages, wordpress to vercel, elementor to static site, divi to static site, wix to static site, squarespace to static site, webflow to static site, ai website converter, ai website rebuild, screenshot to code, website migration tool, static site generator, astro, gdpr website, fast website, seo, geo, generative engine optimization -->
