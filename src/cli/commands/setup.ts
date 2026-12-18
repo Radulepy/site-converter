@@ -6,6 +6,7 @@ import { browserPath, installChromiumInBackground } from "../../core/browser.js"
 import { type Config, configPath, loadConfig, maskKey, type ProviderId, saveConfig } from "../../core/config.js";
 import { defaultOutputRoot, exportsDir, outputRoot, websitesDir } from "../../core/workspace.js";
 import { bail, spinner } from "../ui/prompt.js";
+import { askSecret } from "../ui/secret.js";
 import { c } from "../ui/theme.js";
 
 /** Send a tiny request to check the key and model. */
@@ -71,13 +72,10 @@ export async function setupCommand(opts: { quick?: boolean } = {}): Promise<Conf
       p.log.info(`Get a key here: ${c.accent(info.keyUrl)}`);
     }
     if (change) {
-      pc_.apiKey = bail(
-        await p.password({
-          message: `${info.label} API key`,
-          mask: "•",
-          validate: (v) => ((v || "").trim().length > 10 ? undefined : "That key looks too short"),
-        }),
-      ).trim();
+      pc_.apiKey = await askSecret({
+        message: `${info.label} API key`,
+        validate: (v) => (v.length > 10 ? undefined : "That key looks too short."),
+      });
     }
   }
 
