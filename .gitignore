@@ -5,3 +5,5 @@ release/
 .DS_Store
 test/output/
 test/.cache/
+# built by npm run exe (140 MB, over GitHub's file limit)
+/*.exe

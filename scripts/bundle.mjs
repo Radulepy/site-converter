@@ -98,6 +98,8 @@ fs.writeFileSync(
 // 4) archive
 const final = path.join(root, "release", `${name}.${os === "win" ? "zip" : "tar.gz"}`);
 fs.rmSync(final, { force: true });
-if (os === "win") sh(`powershell -NoProfile -Command "Compress-Archive -Path '${out}\\*' -DestinationPath '${final}'"`);
+// full path: powershell is not always on PATH (some shells and locked-down PCs)
+const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+if (os === "win") sh(`"${powershell}" -NoProfile -Command "Compress-Archive -Path '${out}\\*' -DestinationPath '${final}'"`);
 else sh(`tar -czf "${final}" -C "${path.dirname(out)}" "${name}"`);
 console.log("Created", final);

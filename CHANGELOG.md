@@ -5,13 +5,16 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## [Unreleased]
 
 ### Changed
+- **README rewritten** for non-technical readers: start in 3 steps, plain-language feature list, FAQ answering common questions directly (also easier for search engines and AI assistants to quote).
 - **OpenAI models:** default is now `gpt-6.2-sol` ($2 input / $10 output per million tokens); `gpt-6.3-astra` ($8 / $40), the newest and stronger one, is offered next. Both prices are known, so cost estimates and the spending cap work for them.
 
 ### Fixed
+- `npm run bundle` on Windows no longer fails at the ZIP step when `powershell` is not on PATH.
 - **API keys and tokens can be pasted on Windows:** in the classic command window Ctrl+V does not paste into the prompt, so the key question now offers "Paste from clipboard" first: copy the key, press Enter, and the tool reads the clipboard (only a masked preview is shown). Typing stays available, with a "right-click to paste" hint. Extra spaces, quotes and line breaks around a pasted key are removed. Same for GitHub and Vercel tokens.
 - **Node.js requirement corrected to 22.12+** (was "20.10+"): the dependencies (AI SDK, commander, vitest, rolldown) no longer run on Node 20, which made `npm test` fail with "Cannot find native binding" on Windows. `doctor` now checks the real range.
 
 ### Added
+- **Windows .exe:** `npm run exe` (after `npm run bundle`) builds `Site Converter.exe` in the project folder: one file to double-click, with Node.js and the app inside (a Node.js single executable application). It unpacks itself once into `%LOCALAPPDATA%\Site Converter` and then starts the tool; older unpacked versions are removed. About 140 MB, not stored in git, not code-signed yet.
 - **Dedicated output folder:** `<Documents>/Site Converter/` with `websites/<site>/` (every conversion, by default) and `exports/` (ZIP exports, dated). Set in `setup` (`outputDir`) or `SITE_CONVERTER_OUTPUT`. New `folder` command and menu entries; `edit`/`preview`/`deploy` accept a website name from the folder; the menu lists converted websites to open.
 - **Self-managed toolchain:** when the computer's Node.js is older than what the generated sites need (`template/package.json → engines.node`, synced with Astro: `>=22.23.4`), a private Node.js is downloaded once into the tool's folder, verified against nodejs.org's SHA-256 checksums, and used only for building websites (npm and astro). The system Node is never changed. `doctor` lists every Node found and which one builds sites; `doctor --fix` installs the private Node and a browser. Options: `SITE_CONVERTER_NODE` (use this Node), `SITE_CONVERTER_NODE_MIRROR` (offline/company mirror).
 - **Deep crawl:** breadth-first through every internal link on every page (menu, content, footer, submenus) at any depth; every page is screenshotted on desktop and mobile (no more 3-post sample) and compared with its rebuilt version. `maxPages` defaults to 150 (0 = all, up to 2000), new `maxDepth` / `--max-depth`. Server redirects are recorded and kept in `_redirects` / `vercel.json`.

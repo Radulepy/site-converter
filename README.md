@@ -1,158 +1,233 @@
-# Site Converter: WordPress to Static Website Converter with AI
+# Site Converter: turn your WordPress site into a fast static website with AI
 
-**Turn any website (WordPress, Elementor, Divi, Wix, Squarespace, Webflow…) into a fast, responsive, SEO-ready static site that looks like the original.** Site Converter captures your site, takes screenshots, and lets an AI (Claude, GPT, Gemini, Grok or a local model) rebuild every page on a clean, modern template. Review it in your browser, ask for changes in plain language, then deploy to **GitHub Pages** or **Vercel** in one step.
+**Site Converter is a free, open-source tool that turns an existing website (WordPress, Elementor, Divi, Wix, Squarespace, Webflow and others) into a fast, secure static website that looks like the original.** It takes screenshots of every page, lets an AI rebuild each page on a clean modern template, and publishes the result to GitHub Pages, Vercel or any web hosting.
 
-Free and open source (MIT). Runs on your own computer: **Windows, macOS and Linux**. Made by [KronWeb.ro](https://kronweb.ro).
-
-```bash
-npx site-converter convert https://your-website.com
-```
-
-> Status: early preview (v0.1). Feedback and issues welcome.
+- **For:** website owners, agencies and freelancers. No coding needed.
+- **Runs on:** Windows, macOS and Linux, on your own computer.
+- **Cost:** the tool is free (MIT license). The AI usually costs about **$1–3 per website**, or $0 with a local model or "No AI" mode.
+- **Made by:** [KronWeb.ro](https://kronweb.ro). Status: early preview (v0.1), feedback welcome.
 
 ---
 
-## Why convert WordPress to a static site?
+## Contents
 
-| | WordPress / page builder | Static site from Site Converter |
+- [Start in 3 steps](#start-in-3-steps)
+- [Why move from WordPress to a static site?](#why-move-from-wordpress-to-a-static-site)
+- [What Site Converter does](#what-site-converter-does)
+- [How it works](#how-it-works)
+- [Frequently asked questions](#frequently-asked-questions)
+- [Commands](#commands)
+- [The website you get](#the-website-you-get)
+- [For developers](#for-developers)
+
+---
+
+## Start in 3 steps
+
+### 1. Get Site Converter
+
+Pick **one** way:
+
+| You are on | Do this |
+|---|---|
+| **Windows** | Download the latest ZIP from **[Releases](https://github.com/Radulepy/site-converter/releases)**, unzip it, double-click **`Site Converter.cmd`**. |
+| **macOS** | Download the latest file from **[Releases](https://github.com/Radulepy/site-converter/releases)**, unzip it, **right-click** `Site Converter.command` and choose **Open** (only the first time). |
+| **Linux** | Download from **[Releases](https://github.com/Radulepy/site-converter/releases)**, unzip, run `./site-converter`. |
+| **Any computer, from the code** | On GitHub click **Code → Download ZIP**, unzip, double-click `Site Converter.cmd` (Windows) or `Site Converter.command` (Mac), or run `./start.sh` (Linux). |
+
+**You don't need to install anything.** If your computer is missing Node.js (the program Site Converter runs on), it asks once, *"Download it now? (Y/n)"*. Press **Enter** and it downloads a private copy, checks it against nodejs.org's fingerprints and uses it only for Site Converter. Nothing else on your computer changes.
+
+> **Windows warning?** If you see "Windows protected your PC", click **More info**, then **Run anyway**. The app is not code-signed yet.
+
+### 2. Connect an AI
+
+The first time, Site Converter asks which AI to use (Claude, GPT, Gemini, Grok, or a free local model) and for your **API key**.
+
+To enter the key: **copy it** in your browser (select it, then Ctrl+C), go back to Site Converter and press **Enter**. It reads the key from the clipboard and shows only the first and last letters. The key stays on your computer.
+
+### 3. Convert your website
+
+Type your website address, for example `https://www.your-site.com`, and press **Enter**. Site Converter shows the expected AI cost first and never spends more than your limit (default **$5**).
+
+When it finishes, your new website opens in the browser. You can:
+- **approve it**,
+- **ask for changes in plain words** ("make the header dark blue"), with **undo** at any time,
+- **publish it** to GitHub Pages, Vercel, or download a ZIP for any hosting (cPanel, FTP).
+
+Your websites are saved in **Documents → Site Converter → websites**, and ZIP exports in **Documents → Site Converter → exports**.
+
+---
+
+## Why move from WordPress to a static site?
+
+A static website is a set of plain HTML files. There is no database, no admin login and no PHP, so there is almost nothing to hack, update or pay for.
+
+| | WordPress or page builder | Static site from Site Converter |
 |---|---|---|
-| Speed | Often 2–6 s, heavy CSS/JS | Plain HTML, inlined CSS, typically 95–100 Lighthouse performance |
-| Security | Plugins, logins, updates | Nothing to hack: no database, no admin, no PHP |
-| Hosting cost | PHP hosting | Free (GitHub Pages, Vercel, Netlify, Cloudflare) |
-| Maintenance | Constant updates | None |
-| SEO | Depends on plugins | Built in: meta tags, Open Graph, JSON-LD, sitemap, robots.txt, canonical URLs |
-| AI search (GEO) | Rarely | `llms.txt`, structured data, clean headings |
+| **Speed** | Often 2–6 seconds, heavy CSS and JavaScript | Plain HTML, typically 95–100 Lighthouse performance |
+| **Security** | Plugins, logins and updates to keep safe | Nothing to hack: no database, no admin, no PHP |
+| **Hosting cost** | Paid PHP hosting | Free on GitHub Pages, Vercel, Netlify or Cloudflare |
+| **Maintenance** | Constant plugin and core updates | None |
+| **SEO** | Depends on plugins | Built in: meta tags, Open Graph, structured data, sitemap, canonical URLs |
+| **AI search (GEO)** | Rarely prepared | `llms.txt`, structured data and clean headings for ChatGPT, Gemini, Perplexity and Google AI Overviews |
 
-## Features
+Example: on our WordPress test site the homepage went from **334 KB to 71 KB (−79%)**.
 
-- **Works on any website:** WordPress first (reads the REST API for exact content, posts, categories, SEO meta), plus any other site through a real browser crawl.
-- **Scans the whole site, as deep as it goes:** a breadth-first crawl follows every internal link on every page (menus, content, footer) at any depth, screenshots every page on desktop and mobile, and compares every rebuilt page with its original.
-- **Knowledge tree:** a map of how the pages link to each other: click depth from the homepage, which pages are in the menu or footer, orphan pages, redirects. The AI gets it as context, the menu it proposes is checked against it, and after the build the report shows how many of the original links the new site kept (99% on our test site). One-page sites get their menu anchors mapped to the right sections.
-- **Looks like the original:** an AI designs each key page from **screenshots** (desktop and mobile) and the page's real content, then compares the result with the original and fixes differences (with a measured match score).
-- **Never invents content:** the AI references the captured text and images; code copies them exactly. Blog posts are imported directly, so a 500-post blog costs the same as a 5-post blog.
-- **Cheap:** typical sites cost about **$1–3** in AI usage. You see an estimate first and set a spending cap (default $5).
-- **Your choice of AI:** Anthropic Claude, OpenAI GPT, Google Gemini, xAI Grok, or **local models** (Ollama, LM Studio). Or "No AI" rule-based mode for free.
-- **Configurable AI agents:** each of the four agents (analyzer, page designer, page fixer, site editor) is one Markdown file with its prompt and model settings. Give the simple jobs a cheap model and the design job your best one: `site-converter agents`. See [docs/AI-AGENTS.md](docs/AI-AGENTS.md).
-- **Re-runs cost almost nothing:** identical AI requests are cached, and `--resume` rebuilds from the saved capture without crawling again.
-- **Edit by chatting:** "make the header dark blue", "add a FAQ about prices": the preview reloads, every change is saved, and **undo** always works.
-- **SEO + GEO ready template:** responsive, accessible, structured data (Organization/LocalBusiness, WebPage, BlogPosting, BreadcrumbList, FAQPage), sitemap, `llms.txt`.
-- **Keeps your URLs** so search rankings carry over.
-- **Measurably faster:** images are resized and recompressed (camera and GPS data removed), and the report shows each key page's download size, requests and third-party domains before and after (on our WordPress test site the homepage went from 334 KB to 71 KB, −79%).
-- **Legal texts word for word:** terms and conditions, privacy policy, Impressum, cookie policy and the footer's legal lines (copyright, company and registration numbers, VAT, the ANPC SAL badge) are copied exactly, never redesigned or rewritten by the AI, protected from chat edits, and verified sentence by sentence after every build. The report adds notes for your lawyer, e.g. links to the closed EU ODR platform or a privacy policy that still mentions Google Analytics.
-- **Mobile and tablet checks:** every page is checked at 320, 390, 768 and 1024 px against WCAG 2.2 (no sideways scrolling at 320 px, tap targets of at least 24×24 px), Google's mobile-first indexing (same content on mobile) and the viewport rules, with the original's mobile view as a comparison.
-- **GDPR-friendly:** maps and videos load only after a click, YouTube uses its no-cookie player, fonts are self-hosted, and Google Analytics and similar trackers are reported but not copied (cookieless Plausible, Umami and Cloudflare analytics are kept). Legal pages (Impressum, privacy policy, terms) are always migrated and stay in the footer.
-- **Speaks the site's language:** buttons, menus, form messages and the 404 page come in the site's language (EN, RO, DE, FR, ES, IT, NL, PT). A wrong WordPress language setting (for example "en-US" on a Romanian site) is detected and corrected.
-- **SEO checks and redirects:** every page is checked for title, description, headings and alt text, and internal links that lead nowhere are listed. Old image URLs and `/feed/` redirect to the new ones (Netlify, Cloudflare Pages, Vercel), and an RSS feed is included.
-- **Privacy by default:** private posts, drafts and form submissions are never exported.
-- **Deploy in one step:** GitHub Pages (repo plus automatic build), Vercel, or a ZIP for any hosting (cPanel/FTP).
-- **Robust:** one broken page or private item never stops the run; everything is listed in the report.
+---
 
-## Quick start
+## What Site Converter does
 
-### Option 1: download the app (no installs needed)
-Download the latest release for your system from **[Releases](https://github.com/Radulepy/site-converter/releases)**, unzip, and double-click:
-- Windows: `Site Converter.cmd`
-- macOS: `Site Converter.command` (first time: right-click → Open; the app is not signed yet)
+### It keeps your site recognisable
+- **Looks like the original.** The AI designs each page from **desktop and mobile screenshots**, compares the new page with the old one and fixes differences, with a measured match score.
+- **Never invents your content.** Your exact text, images and blog posts are copied by code, not rewritten by the AI. A 500-post blog costs the same as a 5-post blog.
+- **Keeps your URLs, titles and descriptions**, so your Google rankings can carry over.
+- **Keeps your links.** It maps how every page links to the others and checks the new site against that map (99% of links kept on our test site).
 
-### Option 2: from this folder (no installs needed either)
-Download the code (**Code → Download ZIP** on GitHub), unzip, and double-click:
-- Windows: `Site Converter.cmd`
-- macOS: `Site Converter.command` (first time: right-click → Open) · Linux: `./start.sh`
+### It reads the whole website
+- Works with **any website**: WordPress first (exact content, posts, categories and SEO data from the WordPress API), and any other site through a real browser.
+- Follows **every internal link at any depth** (menus, content, footer) and screenshots **every page** on desktop and mobile.
 
-If Node.js is missing or too old, it asks once (*"Download it now? (Y/n)"*), downloads a private copy checked against nodejs.org's fingerprints, gets the tool ready (a few minutes, only the first time) and starts it. Nothing else on the computer changes.
+### It protects what must not change
+- **Legal texts are copied word for word:** terms and conditions, privacy policy, Impressum, cookie policy and the footer's legal lines (company and registration numbers, VAT, ANPC badges). They are checked sentence by sentence after every build, and protected from chat edits.
+- **Notes for your lawyer** when something looks outdated, for example a link to the closed EU ODR platform, or a privacy policy that still mentions Google Analytics. The text itself is never changed.
+- **Private posts, drafts and form submissions are never exported.**
 
-### Option 3: with Node.js already installed
-```bash
-npx site-converter            # interactive menu
-npx site-converter convert https://example.com
-```
-On a Node.js older than 22.12 it asks the same question, downloads a private copy and restarts itself on it.
+### It makes the new site better
+- **Mobile and tablet checks** at 320, 390, 768 and 1024 px, following WCAG 2.2 and Google's mobile-first rules.
+- **GDPR-friendly:** maps and videos load only after a click, YouTube uses its no-cookie player, fonts are hosted on your site, and trackers like Google Analytics are reported but not copied. Cookieless analytics (Plausible, Umami, Cloudflare) are kept.
+- **SEO checks** for titles, descriptions, headings, image alt text and broken links, plus redirects for old image URLs and an RSS feed.
+- **Speaks your site's language:** buttons, menus, form messages and the 404 page in English, Romanian, German, French, Spanish, Italian, Dutch or Portuguese.
+- **Smaller images:** resized and recompressed, with camera and GPS data removed.
 
-The first run asks for your AI provider and API key (stored only on your computer).
+### It keeps costs low
+- **About $1–3 per website** in AI usage, with an estimate first and a spending cap.
+- **Your choice of AI:** Anthropic Claude, OpenAI GPT, Google Gemini, xAI Grok, local models (Ollama, LM Studio), or free "No AI" mode.
+- **Re-runs cost almost nothing:** repeated AI requests are cached.
+- **Pick a model per job:** cheap models for simple steps, your best model for design ([AI agents guide](docs/AI-AGENTS.md)).
 
-**Nothing else to install.** The tool brings what it needs and never changes your system:
-- **Node.js for building the websites:** the generated sites need a recent Node (currently `>=22.23.4`). If yours is older, the tool downloads a private copy once (verified with nodejs.org's checksums) and uses it only for building websites, so your own Node version keeps working for your other projects.
-- **Browser for screenshots:** Chrome or Edge if installed, otherwise a private Chromium, downloaded once.
-- **git** is optional (edit history, GitHub deploy).
-
-`site-converter doctor` shows what was found; `site-converter doctor --fix` installs what is missing.
-
-**Where your websites go:** one dedicated folder, by default in your Documents (change it in `setup`, or with `SITE_CONVERTER_OUTPUT`):
-```
-Documents/Site Converter/
-  websites/<site>/    each converted website: source, built site (dist/), report (.site-converter/report.html)
-  exports/            ZIP exports, ready to upload to any hosting
-```
-`site-converter folder` opens it; `edit`, `preview` and `deploy` accept a website name from it, e.g. `site-converter edit psiholog-augsburg.com`.
-
-**From the source code:** `npm install`, `npm run build`, then `node dist/cli.js` (or `npm link` once to get the `site-converter` command).
+---
 
 ## How it works
 
-```
-URL → 1. Capture (WordPress API + browser crawl, screenshots desktop/mobile, design tokens, fonts, media)
-    → 2. AI analysis (brand, colours, navigation)
-    → 3. AI page design from screenshots, using predefined template sections (cheap, consistent)
-    → 4. Content filled in by code (exact text, images, posts)
-    → 5. Build (Astro, static) → screenshot → compare with original → AI fix rounds (keeps the best version)
-    → 6. Review in your browser: approve, or ask for changes (chat), undo
-    → 7. Deploy: GitHub Pages / Vercel / ZIP
-```
+1. **Capture:** reads your site (WordPress API and a real browser), takes desktop and mobile screenshots, collects colours, fonts and images.
+2. **Analyse:** the AI identifies your brand, colours and navigation.
+3. **Design:** the AI rebuilds each page from its screenshots using ready-made template sections.
+4. **Fill in content:** code inserts your exact text, images and posts.
+5. **Build and compare:** the new site is built, screenshotted and compared with the original; the AI fixes differences and keeps the best version.
+6. **Review:** you check it in your browser, ask for changes in plain words, undo anything.
+7. **Publish:** GitHub Pages, Vercel or a ZIP file.
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Technical details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Frequently asked questions
+
+### What is Site Converter?
+Site Converter is a free, open-source program that converts an existing website, such as a WordPress site, into a static website. It uses AI to rebuild the design from screenshots and copies the original text and images exactly.
+
+### Do I need to know how to code?
+No. You double-click to start it, answer a few questions and review the result in your browser. Changes can be asked for in plain words.
+
+### Do I need to install Node.js?
+No. If Node.js is missing or too old, Site Converter asks once and downloads a private copy just for itself. Your computer's other programs are not changed.
+
+### How much does it cost?
+The tool is free. You pay your AI provider directly, usually **$1–3 per website**. You see an estimate before anything is spent, and a spending limit (default $5) stops it from going over. Local models and "No AI" mode cost nothing.
+
+### Which AI models can I use?
+Anthropic Claude, OpenAI GPT, Google Gemini, xAI Grok, or a local model through Ollama or LM Studio.
+
+### Will my Google rankings drop?
+Site Converter keeps your URLs, page titles, descriptions and canonical tags, and creates a sitemap. Check the report before you switch your domain to the new site.
+
+### Can it convert Elementor or Divi websites?
+Yes. Page-builder pages are rebuilt from screenshots into clean, fast code.
+
+### Can it convert Wix, Squarespace or Webflow websites?
+Yes. Any public website can be captured through a real browser. WordPress sites get the most exact results, because their content is also read through the WordPress API.
+
+### Does it work for online shops (WooCommerce)?
+Not yet. Shop pages are detected and skipped.
+
+### Where are my websites saved?
+In **Documents → Site Converter**: `websites` for each converted site and its report, `exports` for ZIP files ready to upload.
+
+### Can I convert someone else's website?
+Only convert websites you own or have permission to convert. Copying someone else's design or content may break copyright law.
+
+---
 
 ## Commands
 
+You can do everything from the menu. If you prefer typing commands:
+
 | Command | What it does |
 |---|---|
-| `site-converter` | Interactive menu |
-| `site-converter convert <url>` | Full conversion (`--out`, `--max-pages` (0 = all, default 150), `--max-depth` (0 = unlimited), `--provider`, `--yes`, `--no-review`, `--resume`, `--no-cache`, `--json`) |
-| `site-converter edit [dir or name]` | Review, chat edits, undo, deploy an existing project |
-| `site-converter folder` | Open the folder with your converted websites and ZIP exports |
-| `site-converter preview [dir]` | Build and open locally |
-| `site-converter deploy [dir]` | GitHub Pages, Vercel or ZIP (`--target github\|vercel\|zip`) |
-| `site-converter setup` | AI provider, model, API key, spending cap |
-| `site-converter agents` | See and customise the AI agents: model per agent, prompts (`list`, `show`, `edit`, `set`, `reset`, `path`) |
-| `site-converter doctor [--fix]` | Check Node, npm, git, browser, AI settings |
+| `site-converter` | Open the menu |
+| `site-converter convert <url>` | Convert a website |
+| `site-converter edit [name]` | Review, change, undo or publish a converted website |
+| `site-converter preview [name]` | Build a website and open it in your browser |
+| `site-converter deploy [name]` | Publish to GitHub Pages, Vercel or a ZIP |
+| `site-converter folder` | Open the folder with your websites and ZIP exports |
+| `site-converter setup` | Choose the AI, model, API key and spending limit |
+| `site-converter agents` | Choose a model and prompt for each AI step |
+| `site-converter doctor [--fix]` | Check (and fix) Node.js, npm, git, browser and AI settings |
 
-API keys can also come from environment variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`.
+<details>
+<summary>Options for <code>convert</code></summary>
 
-## The generated website
+`--out <dir>`, `--max-pages <n>` (default 150, 0 = all), `--max-depth <n>` (0 = unlimited), `--provider <id>`, `--yes`, `--no-review`, `--resume` (rebuild from the saved capture), `--no-cache`, `--json` (machine-readable progress).
 
-A small, readable project:
+API keys can also come from environment variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`. The output folder can be changed in `setup` or with `SITE_CONVERTER_OUTPUT`.
+</details>
+
+---
+
+## The website you get
+
+A small, readable project that any developer or coding agent can edit:
+
 ```
 src/data/site.json        name, menu, footer, colours, fonts, business details, form endpoint
 src/data/pages/*.json     one file per page: title, SEO description, sections or HTML
-public/media/             images      public/fonts/   self-hosted fonts
+public/media/             images
+public/fonts/             self-hosted fonts
 ```
-Build with `npm run build`; output is plain static files in `dist/`.
 
-**Contact forms** are rebuilt with the same fields and look. Messages are delivered once you set `forms.endpoint` in `site.json` (your backend, Resend or a form service). Until then visitors see a friendly "not connected yet" note instead of a silently broken form.
+Build it with `npm run build`; the finished site is plain files in `dist/`.
 
-**Settings in `site.json`:** `privacy.consentEmbeds` (click-to-load maps and videos, default on), `analytics` (cookieless Plausible, Umami or Cloudflare), `strings` (override any interface text), `lang`.
+- **Contact forms** keep their fields and look. They deliver messages once you set `forms.endpoint` in `site.json`; until then visitors see a friendly "not connected yet" note.
+- **Settings in `site.json`:** `privacy.consentEmbeds` (click-to-load maps and videos, on by default), `analytics` (Plausible, Umami or Cloudflare), `strings` (change any interface text), `lang`.
+- **Ready for coding agents:** each site includes `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, Copilot and Cursor instructions.
+- **Credit line:** a small "Built with Site Converter by KronWeb.ro" line in the footer. Remove it with `"credit": false` in `src/data/site.json`.
 
-**AI-ready repository:** every generated site includes `AGENTS.md` plus `CLAUDE.md`, `GEMINI.md`, Copilot and Cursor instructions, so a coding agent knows how to edit it (content in JSON, keep URLs, build command).
+---
 
-**Credit line:** generated sites include a very small "Built with Site Converter by KronWeb.ro" line in the footer and an HTML comment. Remove both with `"credit": false` in `src/data/site.json`.
+## For developers
 
-## FAQ
+### Run from the code
+```bash
+npm install
+npm run dev                                                  # menu
+npm run dev -- convert https://example.com --provider mock   # no AI, free
+npm run lint && npm run typecheck && npm test
+```
+Needs Node.js 22.12 or newer (22.18+ to build). With Node already installed you can also run `npx site-converter`; on an older Node it offers to download a private copy and restarts on it.
 
-**Is it really free?** The tool is free and open source. You pay your AI provider directly (typically $1–3 per site), or use a free local model / No-AI mode.
+### Build the downloads
+```bash
+npm run build
+npm run bundle    # portable folder + ZIP for this system in release/ (includes Node.js)
+npm run exe       # Windows only: "Site Converter.exe" in the project folder
+```
+`Site Converter.exe` is a single file to double-click: it contains Node.js and the app, unpacks itself once into `%LOCALAPPDATA%\Site Converter` (about 15 seconds) and then starts in about 2 seconds. It is about 140 MB, so it is not stored in git, and it is not code-signed yet.
 
-**Will my Google rankings drop?** URLs, titles, descriptions and canonical tags are kept, and a sitemap is generated. Always check the report before switching your domain.
-
-**Can it convert Elementor / Divi sites?** Yes. Page-builder pages are rebuilt from screenshots, which is exactly where clean code helps most.
-
-**WooCommerce / online shops?** Not yet. Shop pages are detected and skipped.
-
-**Can I convert someone else's website?** Only convert sites you own or have permission for. Copying others' design or content may violate copyright.
-
-## Use it as a library
-
+### Use it as a library
 ```ts
-import { convertSite, registerDeployTarget } from "site-converter";
+import { convertSite } from "site-converter";
 
-const { project, generate } = await convertSite({
+const { generate } = await convertSite({
   url: "https://example.com",
   outDir: "./example-site",
   onEvent: (e) => e.type === "status" && console.log(e.message),
@@ -160,22 +235,15 @@ const { project, generate } = await convertSite({
 console.log(generate?.pages.map((p) => `${p.path}: ${p.desktop}%`));
 ```
 
-Extension points (AI providers, platform adapters, section types, deploy targets) are documented in [CONTRIBUTING.md](CONTRIBUTING.md#extending) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+### Contribute
+Issues and pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Extension points (AI providers, platform adapters, section types, deploy targets) are described there and in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Contributing
+Working with a coding agent? [AGENTS.md](AGENTS.md) is the single instruction file; Claude Code also gets project skills (`/add-provider`, `/add-section`, `/tune-agent`, `/e2e`, `/release`). To rebrand a fork, change `src/brand.ts` or run `npm run rename -- new-slug "New Name"`.
 
-Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md):
-```bash
-npm install
-npm run dev -- convert https://example.com --provider mock   # no AI, free
-npm run lint && npm run typecheck && npm test
-```
-Working with a coding agent? [AGENTS.md](AGENTS.md) is the single instruction file (Claude Code, Codex, Cursor, Copilot and Gemini CLI files are generated from it with `npm run agents:sync`), and Claude Code gets project skills: `/add-provider`, `/add-section`, `/tune-agent`, `/e2e`, `/release`.
-
-Roadmap and known gaps: [docs/ROADMAP.md](docs/ROADMAP.md). Rebranding/forking: the product name lives in `src/brand.ts` (`npm run rename -- new-slug "New Name"`).
+---
 
 ## License
 
 MIT © [Radu Lepadatu](https://github.com/Radulepy) / [KronWeb.ro](https://kronweb.ro)
 
-<!-- Keywords: wordpress to static site, wordpress static site generator, convert wordpress to html, migrate wordpress, elementor to static, wix to static site, squarespace to static, website converter, ai website rebuild, screenshot to code, astro migration, github pages, vercel -->
+<!-- Keywords: wordpress to static site, convert wordpress to static html, wordpress static site generator, migrate wordpress to static, wordpress to github pages, wordpress to vercel, elementor to static site, divi to static site, wix to static site, squarespace to static site, webflow to static site, ai website converter, ai website rebuild, screenshot to code, website migration tool, static site generator, astro, gdpr website, fast website, seo, geo, generative engine optimization -->
